@@ -35,7 +35,7 @@ if (config.reviewerPassword.length < 24) throw new Error('Configure the private 
 function atOrigin(url, overrides = {}) {
   const origin = new URL(url);
   if (origin.origin !== url || !['http:', 'https:'].includes(origin.protocol)) throw new Error('Configure an exact origin.');
-  return { ...config, publicUrl: origin.origin, artistPublicUrl: artistUrl,
+  return { ...config, publicUrl: origin.origin, artistPublicUrl: artistUrl, curatorPublicUrl: curatorUrl,
     secureCookie: origin.protocol === 'https:', ...overrides };
 }
 

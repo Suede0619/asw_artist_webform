@@ -51,6 +51,12 @@ For a replacement deployment, use the following sequence.
 4. Recheck each domain over TLS. On the catalog, confirm the first HTML response contains the visible sections. On intake and review, confirm origin checks, uploads, approved content, private image access and one-time links. Use fictional test records and clean them up afterward.
 5. When adding email, configure `SMTP_URL`, `MAIL_FROM` and `REPLY_TO`, then set `MAIL_DISABLED=0` and test delivery. Add named staff access before sharing the desk broadly.
 
+### Curator email before artist invitations
+
+Production queues an alert for the ArtSouthwest curator inbox when an artist submits a new profile or sends a revised submission. Set `REVIEW_NOTIFICATION_EMAIL` if a staging or production environment needs a different destination. The link opens the specific submission after staff sign-in. Email contains a link and instructions only. Curators review permissions and choose **Approve and publish** or **Reject and request changes**. A rejected revision leaves the earlier approved version visible.
+
+On staging, route both the artist receipt and review alert to test recipients. Confirm delivery, signed-out sign-in and direct navigation, correction note, resubmission alert, and publication. If mail is disabled, curator alerts are held in the outbox. The curator can continue reviewing in the desk. Before enabling a newly configured mail worker, inspect the queue for any older alerts and confirm where they will be delivered. Review failed alerts under **Email queue**.
+
 GitHub holds the source and GitHub Pages serves the design prototype. The live app uses Node for image processing, sessions, review and the mail worker. A static-only deployment would cover browsing pages. [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
 
 For the itinerary, keep the optional `ITINERARY_OPENAI_API_KEY` on the server and set a project budget at the provider. The app calculates feasible routes from published venue schedules, seasonal hours and estimated travel. The model can choose among those routes. The route builder offers suggested itineraries while model access is unavailable. Test the model, unavailable stop flow and choices with the interaction designer before representing it as live AI.
