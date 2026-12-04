@@ -19,7 +19,7 @@ export function Landing() {
       <div className="hero-copy">
         <p className="invitation-brand">ArtSouthwest</p>
         <h1 id="invitation-title">We’d like to feature your work in our first edition.</h1>
-        <p>ArtSouthwest pairs a curated online art catalog with an insider’s guide to Taos and Santa Fe. Alongside the artwork, collectors will find galleries, studio visits and distinctive places to eat and stay.</p>
+        <p>ArtSouthwest pairs a curated online art catalog with an insider’s guide to Taos and Santa Fe. Alongside the artwork, collectors and tourists will find galleries, studio visits and distinctive places to eat and stay.</p>
         <p>Select works that best convey the character of your practice. Please provide a short bio and a portrait, along with three to five works available for sale. For each work, include an image, title, brief description, medium, dimensions and price. Our team reviews your submission before publishing your profile and artwork on ArtSouthwest.</p>
         <p className="offer">ArtSouthwest charges a {COMMISSION}% commission on completed artwork sales through the website.</p>
         {saved && <p role="status">Your draft is saved. Return in this browser to continue.</p>}
