@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { cleanEmail } from '../shared/intake.mjs';
 
 function localKey(directory) {
   const path = join(directory, 'mail-queue.key');
@@ -31,6 +32,9 @@ export function loadConfig(env = process.env) {
   const trustProxy = Number(env.TRUST_PROXY_HOPS || 0);
   const reviewerPassword = env.REVIEWER_PASSWORD || '';
   const reviewerTeamAccess = env.REVIEWER_TEAM_ACCESS || '';
+  const reviewRecipient = env.REVIEW_NOTIFICATION_EMAIL
+    ? cleanEmail.parse(env.REVIEW_NOTIFICATION_EMAIL)
+    : production ? 'artsouthwest1@gmail.com' : '';
   if (!Number.isInteger(port) || port < 1 || port > 65535 ||
       !Number.isInteger(trustProxy) || trustProxy < 0 || trustProxy > 3) {
     throw new Error('Configure a valid PORT and TRUST_PROXY_HOPS (0–3).');
@@ -80,5 +84,6 @@ export function loadConfig(env = process.env) {
     trustProxy, dataDir, smtpUrl: env.SMTP_URL || '', mailFrom: env.MAIL_FROM || 'ArtSouthwest <preview@example.test>',
     replyTo: env.REPLY_TO || '', mailKey: Buffer.from(hexKey, 'hex'), reviewerPassword, reviewerTeamAccess,
     reviewerId: env.REVIEWER_ID || 'editor', callbackOwner: env.CALLBACK_OWNER || 'taos-city-lead',
+    reviewRecipient,
   };
 }

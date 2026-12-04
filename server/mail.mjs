@@ -67,13 +67,28 @@ export async function queueReceipt(db, config, { id, email, draft, revision }, n
     VALUES(?,?,?,'receipt',?,'pending',?,?) ON CONFLICT(event_key) DO NOTHING`).run(randomUUID(), 'receipt:' + id + ':' + revision, id, payload, now, now);
 }
 
+export async function queueReviewNotification(db, config, { id, revision }, now) {
+  if (!config.reviewRecipient) return;
+  const link = new URL('/review', config.curatorPublicUrl || config.publicUrl);
+  link.searchParams.set('application', id);
+  const message = {
+    to: config.reviewRecipient,
+    subject: 'ArtSouthwest artist submission ready for review',
+    text: 'An artist submitted content for review. Open the private curator desk to approve it for publication or return it with a note.\n\n' +
+      link.href + '\n\nSign in with your curator credentials.\n\nArtSouthwest',
+  };
+  await db.prepare(`INSERT INTO outbox(id,event_key,app_id,kind,payload,state,next_at,created_at)
+    VALUES(?,?,?,'curator_review',?,'pending',?,?) ON CONFLICT(event_key) DO NOTHING`)
+    .run(randomUUID(), 'curator-review:' + id + ':' + revision, id, seal(config.mailKey, message), now, now);
+}
+
 export function retryMail(db, config, id) {
   return db.transaction(async () => {
     const row = await db.prepare(`SELECT * FROM outbox WHERE id=? AND state='failed'`).get(id);
     if (!row) return false;
     const now = Date.now();
     let payload = row.payload;
-    if (row.kind !== 'receipt') {
+    if (!['receipt', 'curator_review'].includes(row.kind)) {
       const application = await db.prepare('SELECT id,email,draft,review_note FROM applications WHERE id=?').get(row.app_id);
       if (!application || draftLinkRecipient(application) !== unseal(config.mailKey, row.payload).to) return false;
       payload = seal(config.mailKey, await draftMessage(db, config, application, now, row.kind === 'changes' ? application.review_note : ''));

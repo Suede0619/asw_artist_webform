@@ -3,7 +3,7 @@ import {
   checkDraft, cleanEmail, emptyDraft, trustedLink, cents, POLICY_VERSION, campaignId, normalPhone, catalogMarket,
 } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
-import { draftLinkRecipient, queueDraftLink, queueReceipt } from './mail.mjs';
+import { draftLinkRecipient, queueDraftLink, queueReceipt, queueReviewNotification } from './mail.mjs';
 import { DAY, HOUR, digest, rateLimit, secret } from './security.mjs';
 
 export const editable = (status) => ['draft', 'changes_requested'].includes(status);
@@ -225,6 +225,7 @@ export function createIntake(db, config) {
       await versionRecord(db, updated, 'submitted', now);
       await activity(db, 'application', id, 'artist', 'submitted', '', now);
       if (config.mailEnabled !== false) await queueReceipt(db, config, updated, now);
+      await queueReviewNotification(db, config, updated, now);
       return view(updated);
     });
   }

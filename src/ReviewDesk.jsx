@@ -122,7 +122,7 @@ function ApplicationReview({ item, close, change }) {
       <div className="actions">
         {item.status !== 'changes_requested' && <button className="button" disabled={busy}
           type="button" onClick={() => decide('publish')}>{item.isPublished ? 'Publish current version' : 'Approve and publish'}</button>}
-        <button className="button secondary" disabled={busy} type="button" onClick={() => decide('changes')}>Request changes</button>
+        <button className="button secondary" disabled={busy} type="button" onClick={() => decide('changes')}>Reject and request changes</button>
         {item.isPublished && <button className="text-button remove" disabled={busy} type="button"
           onClick={() => { if (confirm('Take this profile and its artwork offline?')) decide('pause'); }}>Unpublish</button>}
       </div>
@@ -177,6 +177,10 @@ function CallbackCard({ record, refresh }) {
 }
 
 export function ReviewDesk() {
+  const [linkedApplication] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get('application');
+    return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id || '') ? id : null;
+  });
   const [dashboard, setDashboard] = useState(null);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState(null);
@@ -190,8 +194,12 @@ export function ReviewDesk() {
     setDashboard(data);
     setSignedOut(false);
   }
+  async function enter() {
+    await refresh();
+    if (linkedApplication) await open(linkedApplication);
+  }
   useEffect(() => {
-    refresh().catch((failure) => {
+    enter().catch((failure) => {
       if (failure.status === 401) setSignedOut(true);
       else setError(failure);
     });
@@ -225,7 +233,7 @@ export function ReviewDesk() {
       setError(failure);
     }
   }
-  if (signedOut) return <Login onLogin={refresh} />;
+  if (signedOut) return <Login onLogin={enter} />;
   if (!dashboard) return <Panel title="Staff review"><ErrorBox error={error} />{!error && <p>Loading…</p>}</Panel>;
   const labels = [
     ['visits', 'Invitation sessions'], ['started', 'Started'], ['submitted', 'Submitted'],
@@ -296,7 +304,9 @@ export function ReviewDesk() {
       <button className="text-button left" type="button" onClick={() => refresh().catch(setError)}>Refresh queue</button>
       {dashboard.notifications.length === 0 && <p>No messages yet.</p>}
       {dashboard.notifications.map((item) => <article className="desk-row" key={item.id}>
-        <div><h3>{item.kind === 'resume' ? 'Private link' : item.kind === 'receipt' ? 'Submission receipt' : 'Correction request'}</h3>
+        <div><h3>{({
+          resume: 'Private link', receipt: 'Submission receipt', changes: 'Correction request', curator_review: 'Curator review alert',
+        })[item.kind] || 'Email'}</h3>
           <p>{item.state} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} · {dateText(item.created_at)}</p>
           {item.last_error && <p>{item.last_error}</p>}</div>
         {item.state === 'failed' && <button className="button secondary" type="button" onClick={() => retry(item.id)}>Retry</button>}

@@ -151,6 +151,26 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       }
       return false;
     }, { timeout: 12_000 }).toBe(true);
+    let reviewUrl;
+    await expect.poll(async () => {
+      for (const file of (await readdir(linkDirectory)).filter((name) => name.endsWith('.json'))) {
+        const message = JSON.parse(await readFile(join(linkDirectory, file)));
+        if (message.to === 'curator@example.test') {
+          reviewUrl = message.text.match(/http:\/\/127\.0\.0\.1:4187\/review\?application=[\w-]+/)?.[0];
+        }
+      }
+      return Boolean(reviewUrl);
+    }, { timeout: 12_000 }).toBe(true);
+    const curator = await second.newPage();
+    await curator.goto(reviewUrl);
+    await expect(curator.getByText('Mobile Test Artist', { exact: true })).toHaveCount(0);
+    await curator.getByLabel('Review desk password').fill('fictional-review-password-for-browser-test');
+    await curator.getByRole('button', { name: 'Sign in' }).click();
+    await expect(curator.getByRole('heading', { name: 'Mobile Test Artist', exact: true })).toBeVisible();
+    await curator.getByLabel('Decision note').fill('Fictional artwork clearance checked.');
+    await curator.getByLabel(/I verified permissions/).check();
+    await curator.getByRole('button', { name: 'Approve and publish' }).click();
+    await expect(curator.getByText(/Catalog visible/)).toBeVisible();
   } finally {
     await first.close();
     await second.close();

@@ -147,7 +147,8 @@ test('decode an exact-size photo and reject undersize, unsupported and damaged p
 });
 
 test('draft, email resume, media isolation, versioning, publication, sale, withdrawal and restore', async (t) => {
-  const app = await setup(t);
+  const curatorInbox = 'curator@example.test';
+  const app = await setup(t, undefined, { REVIEW_NOTIFICATION_EMAIL: curatorInbox });
   const artist = app.client();
   const other = app.client();
   const staff = app.client();
@@ -230,6 +231,11 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
 
   assert.equal((await staff('/review/login', 'POST', { password: app.config.reviewerPassword })).status, 200);
   const path = '/review/applications/' + record.id;
+  const alerts = () => app.deliveries.filter((mail) => mail.to === curatorInbox);
+  assert.equal(alerts().length, 1);
+  assert.match(alerts()[0].text, new RegExp('/review\\?application=' + record.id));
+  assert.ok(!alerts()[0].text.includes(email));
+  assert.equal((await other(path)).status, 401);
   const publish = (revision, clearance = true) => staff(path, 'POST',
     { revision, action: 'publish', note: 'Fictional clearance and availability evidence.', clearance });
   assert.equal((await publish(submit.content.revision, false)).status, 422);
@@ -246,6 +252,8 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(updated.status, 200);
   const resent = await sameArtist('/application/submit', 'POST', { revision: updated.content.revision }, headers);
   assert.equal(resent.status, 200);
+  await app.outbox.pump();
+  assert.equal(alerts().length, 2);
   assert.equal((await publish(resent.content.revision, false)).status, 422);
   assert.equal((await publish(resent.content.revision)).status, 200);
 
