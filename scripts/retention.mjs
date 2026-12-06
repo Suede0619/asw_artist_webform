@@ -44,6 +44,9 @@ export async function retain(directory, { apply = false, now = Date.now() } = {}
         if (approved_image_id) referenced.add(approved_image_id);
       }
     }
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='visit_media'").get()) {
+      for (const {id} of db.prepare('SELECT id FROM visit_media').all()) referenced.add(id);
+    }
     const vault = join(directory, 'media');
     if (existsSync(vault)) {
       for (const entry of await readdir(vault, { withFileTypes: true })) {

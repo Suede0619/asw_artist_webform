@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { IntakeError } from './errors.mjs';
 
+const points = {
+  plaza: [36.4070, -105.5734], ledoux: [36.4054, -105.5761], fechin: [36.4138, -105.5709],
+  harwood: [36.4054, -105.5765], 'couse-sharp': [36.4063, -105.5717],
+  wilder: [36.4066, -105.5722], manzanita: [36.4073, -105.5727],
+  lamberts: [36.4085, -105.5725], 'historic-plaza': [36.4070, -105.5734],
+};
+
 const landmark = {
   plaza: 'Taos Plaza, Taos, NM',
   ledoux: 'Ledoux Street, Taos, NM',
@@ -10,12 +17,17 @@ const landmark = {
 export const itineraryRequest = z.object({
   date: z.iso.date(),
   startTime: z.string().regex(/^(?:0[8-9]|1[0-6]):[0-5][0-9]$/),
-  hours: z.enum(['3', '6']),
+  hours: z.coerce.number().min(1).max(8).multipleOf(0.5).transform(String),
   interest: z.enum(['mixed', 'art', 'history']),
   transport: z.enum(['walk', 'drive']),
   start: z.enum(['plaza', 'ledoux', 'fechin']).default('plaza'),
+  location: z.tuple([z.number().min(36.30).max(36.53), z.number().min(-105.79).max(-105.44)]).optional(),
+  priority: z.array(z.string().max(40)).max(7).default([]),
+  first: z.string().max(40).optional(),
+  only: z.boolean().default(false),
+  afternoonCutoff: z.boolean().default(false),
   preference: z.string().trim().max(180).optional(),
-  avoid: z.array(z.string().max(40)).max(4).default([]),
+  avoid: z.array(z.string().max(40)).max(7).default([]),
   retain: z.array(z.string().max(40)).max(3).default([]),
 });
 
@@ -78,8 +90,10 @@ function directions(origin, items, transport) {
 
 function itineraries(input, start) {
   const travel = input.transport === 'walk' ? 20 : 15;
-  const deadline = start + Number(input.hours) * 60;
-  const options = stops.filter(stop => !input.avoid.includes(stop.id));
+  const deadline = Math.min(start + Number(input.hours) * 60, input.afternoonCutoff ? 17 * 60 : 24 * 60);
+  const priority = input.priority || [];
+  const coordinates = input.location || points[input.start];
+  const options = stops.filter(stop => !(input.avoid || []).includes(stop.id) && (!input.only || priority.includes(stop.id)));
   const routes = [];
   function extend(current, available, cursor, score) {
     if (current.length > input.retain.length && input.retain.every(id => current.some(stop => stop.id === id))) {
@@ -87,9 +101,12 @@ function itineraries(input, start) {
     }
     if (current.length === 3) return;
     for (const stop of available) {
+      if (!current.length && input.first && stop.id !== input.first) continue;
       const window = publishedWindow(stop, input.date);
       if (!window) continue;
-      const travelMinutes = (!current.length && (input.start === 'ledoux' && stop.id === 'harwood' ||
+      const departure = current.length ? points[current.at(-1).id] : coordinates;
+      const destination = points[stop.id];
+      const travelMinutes = input.location ? estimateTravel(departure, destination, input.transport) : (!current.length && (input.start === 'ledoux' && stop.id === 'harwood' ||
         input.start === 'fechin' && stop.id === 'fechin' || input.start === 'plaza' && stop.id === 'historic-plaza')) ? 0 : travel;
       const arrival = cursor + travelMinutes;
       const begins = Math.max(arrival, window.opens);
@@ -98,13 +115,20 @@ function itineraries(input, start) {
       const wait = begins - arrival;
       const fit = (stop.types.includes(input.interest) ? 15 : 2) - wait / 5 - (stop.condition ? 3 : 0);
       const next = { id:stop.id, name:stop.name, street:stop.street, source:stop.source, time:timeLabel(begins),
-        endTime:timeLabel(ends), duration:stop.duration, travelMinutes, wait, reason:stop.reason,
+        endTime:timeLabel(ends), point:points[stop.id], duration:stop.duration, travelMinutes, wait, reason:stop.reason,
         availability:stop.condition || (stop.outdoor ? 'Outdoor stop. Check local access.' : 'Fits published hours. Check before visiting.') };
-      extend([...current,next], available.filter(item => item.id !== stop.id), ends, score + fit);
+      extend([...current,next], available.filter(item => item.id !== stop.id), ends, score + fit + (priority.includes(stop.id) ? 100 : 0));
     }
   }
   extend([], options, start, 0);
   return routes.sort((a,b)=>b.score-a.score || b.stops.length-a.stops.length);
+}
+
+function estimateTravel(from, to, transport) {
+  const north = (to[0] - from[0]) * 111;
+  const east = (to[1] - from[1]) * 111 * Math.cos(from[0] * Math.PI / 180);
+  const km = Math.hypot(north, east);
+  return km < 0.025 ? 0 : Math.ceil(km * (transport === 'walk' ? 17 : 4) + (transport === 'walk' ? 1 : 4));
 }
 
 async function chooseWithModel(preference, interest, routes, config, fetcher) {
@@ -148,10 +172,11 @@ export async function planItinerary(input, config, {now=new Date(),fetcher=fetch
   const model = config.itineraryKey && routes.length > 1 ?
     await chooseWithModel(input.preference || '', input.interest, routes, config, fetcher).catch(() => null) : null;
   const chosen = (model || routes[0]).stops;
-  const origin = landmark[input.start];
+  const origin = input.location ? 'Your location' : landmark[input.start];
+  const originPoint = input.location || points[input.start];
   return {
-    mode:model ? 'ai' : 'suggested', stops:chosen, origin,
-    map:directions(origin, chosen, input.transport),
+    mode:model ? 'ai' : 'suggested', stops:chosen, origin, originPoint,
+    map:directions(input.location?.join(',') || origin, chosen, input.transport),
     note:(chosen.length === 1 ? 'One stop fits this window. ' : '') +
       'The route includes estimated travel time. Check venue hours, holiday changes and access before leaving.',
   };

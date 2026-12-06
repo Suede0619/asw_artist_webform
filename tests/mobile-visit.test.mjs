@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import sharp from 'sharp';
+import { createApp } from '../server/app.mjs';
+import { loadConfig } from '../server/config.mjs';
+import { planItinerary,itineraryRequest } from '../server/itinerary.mjs';
+
+async function fixture(t) {
+  const directory=await mkdtemp(join(tmpdir(),'asw-visit-'));
+  const config=loadConfig({DATA_DIR:directory,CATALOG_DIR:directory,MOBILE_VISIT_ENABLED:'1',MAIL_DISABLED:'1'});
+  const calls=[];
+  const identity=(req,res)=>{
+    const id=/^fixture=(seller|buyer|observer)$/.exec(req.headers.cookie||'')?.[1];
+    return {
+      getSession:async()=>({data:id ? {user:{id,name:id,emailVerified:true}} : null}),
+      emailOtp:{sendVerificationOtp:async value=>{calls.push(value);return {data:{success:true}};}},
+      signIn:{emailOtp:async ({email,otp})=>{
+        if (otp!=='123456')return {error:true};
+        res.cookie('fixture',email.split('@')[0]);
+        return {data:{user:{email}}};
+      }},
+      signOut:async()=>{res.clearCookie('fixture');return {data:{success:true}};},
+    };
+  };
+  const state=createApp(config,{serveUi:false,visitorAuth:identity});
+  const server=state.app.listen(0,'127.0.0.1');
+  await new Promise((done,reject)=>{server.once('listening',done);server.once('error',reject);});
+  t.after(async()=>{
+    await new Promise(done=>server.close(done));
+    state.db.close();
+    await rm(directory,{recursive:true,force:true});
+  });
+  return {
+    calls, db:state.db,
+    request:(path,{owner,method='GET',json,raw}={})=>fetch('http://127.0.0.1:'+server.address().port+'/api/visit-app'+path,{
+      method,headers:{'X-Intake-Request':'1',...(owner?{cookie:'fixture='+owner}:{}),
+        ...(raw?{'content-type':'application/octet-stream'}:json?{'content-type':'application/json'}:{})},
+      body:raw || (json&&JSON.stringify(json)),
+    }),
+  };
+}
+
+test('sign-in delegates the code and account sync enforces identity and version', async t=>{
+  const {request,calls}=await fixture(t);
+  const email='seller@example.test';
+  assert.equal((await request('/state')).status,401);
+  assert.equal((await request('/sign-in/code',{method:'POST',json:{email}})).status,204);
+  assert.deepEqual(calls,[{email,type:'sign-in'}]);
+  assert.equal((await request('/sign-in',{method:'POST',json:{email,otp:'000000'}})).status,422);
+  const verified=await request('/sign-in',{method:'POST',json:{email,otp:'123456'}});
+  assert.equal(verified.status,204);
+  assert.match(verified.headers.get('set-cookie'),/^fixture=seller;/);
+  const state={decisions:{'/taos/galleries/house-of-fire':'saved'},plans:[]};
+  const write={owner:'seller',method:'PUT',json:{version:0,state}};
+  assert.deepEqual(await (await request('/state',write)).json(),{version:1});
+  assert.equal((await request('/state',write)).status,409);
+  assert.deepEqual(await (await request('/state',{owner:'seller'})).json(),{version:1,state});
+  assert.deepEqual(await (await request('/state',{owner:'buyer'})).json(),{version:0,state:{decisions:{},plans:[]}});
+  assert.equal((await request('/sign-out',{owner:'seller',method:'POST',json:{}})).status,204);
+});
+
+test('photos follow collection visibility and only offer participants can transfer a work after a test payment',async t=>{
+  const {request}=await fixture(t);
+  const raw=await sharp({create:{width:1200,height:800,channels:3,background:'#704331'}}).jpeg().toBuffer();
+  const upload=await request('/photos',{owner:'seller',method:'POST',raw});
+  assert.equal(upload.status,201,await upload.clone().text());
+  const {id:photo}=await upload.json();
+  const item=randomUUID(), path='/works/'+item;
+  const draft={title:'Fictional clay study',visibility:'private',photoIds:[photo],notes:'Private provenance note'};
+  assert.equal((await request(path,{owner:'seller',method:'PUT',json:draft})).status,200);
+  assert.equal((await request('/photos/'+photo,{owner:'buyer'})).status,404);
+  assert.equal((await request('/photos/'+photo,{owner:'seller'})).status,200);
+  assert.equal((await request(path,{owner:'buyer',method:'PUT',json:draft})).status,404);
+  const market={...draft,visibility:'sale',price:15000,alt:'Fictional clay study',clearance:true};
+  assert.equal((await request(path,{owner:'seller',method:'PUT',json:market})).status,200);
+  assert.equal((await request('/photos/'+photo,{owner:'buyer'})).status,200);
+  assert.equal((await (await request('/works',{owner:'buyer'})).json()).others[0].notes,undefined);
+  const start={id:randomUUID(),workId:item,message:'Fictional buyer question',amount:10000};
+  const started=await request('/offers',{owner:'buyer',method:'POST',json:start});
+  assert.equal(started.status,201);
+  const {id}=await started.json();
+  assert.equal((await request('/offers/'+id+'/messages',{owner:'observer'})).status,404);
+  const step=(owner,action,extra={})=>request('/offers/'+id+'/actions',{owner,method:'POST',
+    json:{id:randomUUID(),action,...extra}});
+  assert.equal((await step('seller','counter',{amount:12000})).status,204);
+  assert.equal((await step('buyer','accept')).status,204);
+  assert.equal((await step('seller','link',{url:'https://buy.stripe.com/live_value'})).status,422);
+  assert.equal((await step('seller','link',{url:'https://sandbox.square.link/u/preview123'})).status,204);
+  assert.equal((await step('seller','link',{url:'https://buy.stripe.com/test_preview123'})).status,204);
+  assert.equal((await step('seller','paid')).status,409);
+  assert.equal((await step('buyer','paid')).status,204);
+  assert.equal((await step('seller','received')).status,204);
+  assert.equal((await step('seller','received')).status,409);
+  const bought=await (await request('/works',{owner:'buyer'})).json();
+  assert.equal(bought.mine[0].id,item);
+  assert.equal(bought.mine[0].visibility,'private');
+  assert.equal(bought.mine[0].notes,'');
+  assert.equal((await request('/photos/'+photo,{owner:'buyer'})).status,200);
+  assert.equal((await request('/photos/'+photo,{owner:'observer'})).status,404);
+  assert.equal((await (await request('/offers',{owner:'buyer'})).json())[0].state,'complete');
+});
+
+test('advanced route uses visitor starting point and keeps a requested first stop inside hours',async()=>{
+  const input=itineraryRequest.parse({date:'2026-12-09',startTime:'12:00',hours:'2.5',interest:'art',transport:'walk',
+    location:[36.4070,-105.5734],priority:['wilder','harwood'],first:'wilder',afternoonCutoff:true});
+  const route=await planItinerary(input,{}, {now:new Date('2026-12-06T12:00:00Z')});
+  assert.equal(route.origin,'Your location');
+  assert.deepEqual(route.originPoint,input.location);
+  assert.equal(route.stops[0].id,'wilder');
+  assert.ok(route.stops.every(stop=>stop.point.length===2 && stop.time>='12:00' && stop.endTime<='14:30'));
+  assert.equal(new URL(route.map).searchParams.get('origin'),'36.407,-105.5734');
+});

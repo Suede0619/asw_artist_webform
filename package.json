@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",
+    "@neon/auth": "0.8.2",
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
     "express": "5.3.0",

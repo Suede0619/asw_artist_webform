@@ -12,6 +12,7 @@ import { IntakeError } from './errors.mjs';
 import { createEditorial } from './editorial.mjs';
 import { installEditorial } from './editorial-routes.mjs';
 import { createIntake, editable } from './intake.mjs';
+import { installVisit } from './visit-routes.mjs';
 import { itineraryRequest, planItinerary } from './itinerary.mjs';
 import { createOutbox, retryMail } from './mail.mjs';
 import { assetDirectory, mediaPath, prepareImage, MAX_ASSETS_PER_APPLICATION, writeAsset } from './media.mjs';
@@ -24,7 +25,7 @@ const uuid = z.uuid();
 const token = z.string().regex(/^[\w-]{43}$/);
 const eventRequest = z.object({ campaign: z.string().optional(), session: uuid });
 
-export function createApp(config, { sendMail, serveUi = true, getPublications, onPublicationChange, onEditorialChange, cacheCalendar } = {}) {
+export function createApp(config, { sendMail, serveUi = true, getPublications, onPublicationChange, onEditorialChange, cacheCalendar, visitorAuth } = {}) {
   const db = createStore(config);
   const media = config.objectStorage ? createObjectMedia(config.objectStorage) : null;
   const intake = createIntake(db, config);
@@ -41,7 +42,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Permissions-Policy': config.mobileVisit && config.catalogDir ? 'camera=(), microphone=(self), geolocation=(self)' : 'camera=(), microphone=(), geolocation=()',
       'X-Robots-Tag': 'noindex, nofollow',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:" +
@@ -369,6 +370,9 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
   });
   const editorial = config.editorial ? createEditorial({ db,config,media,imageResponse,cacheCalendar }) : null;
   const editorialRoutes = editorial && installEditorial({ app,api,editorial,config,reviewer,requireRate,publicHeaders,getPublications,onEditorialChange });
+  if (config.mobileVisit && config.catalogDir) {
+    installVisit({ api, db, config, media, requireRate, auth: visitorAuth });
+  }
   api.use((_req, _res, next) => next(new IntakeError(404, 'Not found.')));
   app.use('/api', api);
 

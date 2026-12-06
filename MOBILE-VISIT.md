@@ -1,0 +1,17 @@
+# Mobile visit preview
+
+The catalog renders the mobile experience at `/plan` and `/saved` when the intake origin sets `MOBILE_VISIT_ENABLED=1`. The same routes accept `?classic=1` for the previous planner and saved view. The city browser reads catalog listings and approved event and artwork feeds. The route engine uses the published central Taos schedules in `server/itinerary.mjs`. It keeps venue hours and route constraints outside the model and works when model ranking is unavailable.
+
+## Isolated staging settings
+
+1. Deploy the two `mvp2/editorial-calendar` revisions as a pair. Confirm that `catalog-release.txt` contains the exact catalog SHA. Use a separate Render service with distinct catalog, artist and curator origins and a disposable Neon branch or project. Give staging its own database and private storage credentials.
+2. Apply migrations using the direct staging connection with `npm run migrate:postgres`. Rerun the command to check migration recording. Migration 004 adds the visitor state, media, collection, studio and offer tables. The preceding schemas continue to serve the existing artist and editorial flows.
+3. Set `MOBILE_VISIT_ENABLED=1`. Keep `EDITORIAL_JOBS=0`, `EDITORIAL_MAIL_SEND=0` and sponsorship keys absent for the first check. Set `MOBILE_VISIT_DEMOS=1` for labeled fictional artists and demo checkout. Verify guest planning, migration compatibility and permission-denied fallbacks for microphone and location.
+4. Enable managed Neon Auth on the isolated branch. Add the exact catalog origin to the trusted domains and enable email-code sign-in. In Render set `MOBILE_AUTH_URL` to that branch’s Auth URL and `MOBILE_AUTH_COOKIE_SECRET` to a unique secret of at least 32 characters. Leave the visitor auth settings unset for guest mode. Test code delivery and use two fictional accounts to check session restoration, explicit import of browser saves, storage, offers and sign-out. [Neon Auth setup](https://neon.com/docs/auth/overview)
+5. Verify private uploads before sharing them. Accept an offer with different test accounts, add a Stripe test, Square sandbox or PayPal sandbox link, mark the test payment sent as buyer and confirm it as seller. The application moves the collection record once. The confirmation is a sandbox exercise, with no provider settlement verification. The Artist Studio saves private drafts. Public artist and inventory publication uses the existing intake and curator review.
+
+The catalog source’s `npm run build:mobile-demo` exports a standalone static demo to `production-release/mobile-demo/`. Serve that directory with an HTTP server or a static project-path host. Its route times are examples and its data stays in the browser.
+
+## Verification
+
+Run `npm run build`, `npm run build:catalog`, `npm test` and `npm run test:browser` here. Run `npm run check`, `npm run build:production` and `npm test` in the catalog. The account tests use a fixture identity with SQLite. Provider delivery, actual microphone access, hosted private storage and the permissioned artist review require an isolated environment and human device checks.

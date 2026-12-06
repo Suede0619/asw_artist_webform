@@ -56,7 +56,7 @@ const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
 const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
-const catalogApi = /^\/api\/(?:health|catalog(?:\/media\/[^/]+)?|itinerary|editorial(?:\/.*)?)\/?$/;
+const catalogApi = /^\/api\/(?:health|catalog(?:\/media\/[^/]+)?|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
 const reviewApi = /^\/api\/review(?:\/.*)?$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
 const hostOf = (url) => new URL(url).host;
@@ -97,7 +97,7 @@ catalogSite.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex, nofollow',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
   });
   if (catalogUrl.startsWith('https:')) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -140,7 +140,7 @@ if (renderer) {
     const path = getPage(req);
     let editorial = null;
     if (catalog.editorial) {
-      const needsCalendar = /^\/(?:$|(?:taos|santa-fe)(?:$|\/whats-on(?:\/|$)))/.test(path);
+      const needsCalendar = /^\/(?:$|plan$|saved$|(?:taos|santa-fe)(?:$|\/whats-on(?:\/|$)))/.test(path);
       const date = /^\/weekly\/(\d{4}-\d{2}-\d{2})$/.exec(path)?.[1];
       const issueList = path === '/weekly' ? (await catalog.newsletter.list()).filter(issue=>issue.state==='sent') : [];
       const issue = date ? await catalog.newsletter.get(date).catch(error => {
@@ -153,7 +153,7 @@ if (renderer) {
         sponsorPrice:config.editorial.sponsorPrice };
     }
     const page = renderer.render(path, renderer.usesPublications(path) ? publications.read() : [],
-      { artistOrigin:artistUrl,editorial,query:new URL(req.originalUrl,catalogUrl).searchParams });
+      { artistOrigin:artistUrl,editorial,mobileVisit:config.mobileVisit,mobileDemo:config.mobileDemo,query:new URL(req.originalUrl,catalogUrl).searchParams });
     res.status(page.status).type('html').send(page.html);
   });
 } else catalogSite.use(express.static(publicCatalogDir, { dotfiles: 'deny', cacheControl: false }));
@@ -171,6 +171,9 @@ try {
   if (!schema) throw new Error('Run the Neon schema migration first.');
   if (config.editorial && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=3').get())) {
     throw new Error('Run the editorial migration before enabling MVP2.');
+  }
+  if (config.mobileVisit && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=4').get())) {
+    throw new Error('Run the mobile visit migration before enabling the preview.');
   }
   await publications.refresh();
   await catalog.editorial?.calendar();

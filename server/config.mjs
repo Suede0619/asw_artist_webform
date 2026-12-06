@@ -105,6 +105,9 @@ export function loadConfig(env = process.env) {
   if (!/^[a-f0-9]{64}$/i.test(hexKey)) throw new Error('MAIL_QUEUE_KEY must be 64 hexadecimal characters.');
   return {
     editorial: editorialSettings(env),
+    mobileVisit: env.MOBILE_VISIT_ENABLED === '1',
+    mobileAuth: env.MOBILE_AUTH_URL ? { baseUrl: env.MOBILE_AUTH_URL, secret: env.MOBILE_AUTH_COOKIE_SECRET || '' } : null,
+    mobileDemo: env.MOBILE_VISIT_DEMOS === '1',
     databaseUrl, objectStorage: databaseUrl ? storage : null,
     catalogDir: env.CATALOG_DIR ? resolve(env.CATALOG_DIR) : null,
     itineraryKey: env.ITINERARY_OPENAI_API_KEY || '',
