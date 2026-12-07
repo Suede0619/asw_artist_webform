@@ -69,6 +69,10 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     const applyUrl = base + '/apply?campaign=taos-artists';
     await page.goto(base + '/?campaign=taos-artists');
     await page.screenshot({ path: 'test-results/invitation-mobile.png', fullPage: true });
+    await page.getByRole('link', { name: 'Manage my submission' }).click();
+    await expect(page.getByRole('heading', { name: 'Return to your submission' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Email me a new link' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to the artist invitation' }).click();
     await page.getByRole('link', { name: 'Start my submission' }).click();
     await expect(page).toHaveURL(applyUrl);
     await expect(page.getByRole('heading', { name: 'Artist profile', exact: true })).toBeVisible();
@@ -110,7 +114,7 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await page.getByLabel('Email address').fill(email);
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Manage submission' }).click();
-    await page.getByRole('button', { name: 'Email me a private link' }).click();
+    await page.getByRole('button', { name: 'Email me a verification link' }).click();
     await expect(page.getByText('Check your email for a private link to your submission.')).toBeVisible();
 
     const resumed = await second.newPage();
@@ -187,6 +191,29 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await submit.click();
     await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');
     await expect(resumed.getByText(/will review it before your profile and artwork appear on ArtSouthwest/)).toBeVisible();
+    await resumed.goto(base + '/?campaign=taos-artists');
+    await resumed.getByRole('link', { name: 'Manage my submission' }).click();
+    await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');
+    await resumed.getByRole('button', { name: 'Request a correction' }).click();
+    await resumed.getByLabel('What needs to change?').fill('Please review the catalogue credit.');
+    await resumed.getByRole('button', { name: 'Send correction request' }).click();
+    await expect(resumed.getByRole('status').filter({ hasText: 'We received your correction request.' })).toBeVisible();
+    await resumed.getByRole('button', { name: 'Report a sold work' }).click();
+    await expect(resumed.getByLabel('Which work sold?')).toBeVisible();
+    await resumed.getByRole('button', { name: 'Cancel' }).click();
+    await resumed.getByRole('button', { name: 'Save a private link' }).click();
+    await expect(resumed.getByLabel('Private submission link')).toHaveValue(/\/resume#/);
+    await expect(resumed.getByRole('button', { name: 'Copy private link' })).toBeVisible();
+    const savedSubmissionLink = await resumed.getByLabel('Private submission link').inputValue();
+    const newDevice = await browser.newContext(mobileSettings);
+    try {
+      const recovered = await newDevice.newPage();
+      await recovered.goto(savedSubmissionLink);
+      await recovered.getByRole('button', { name: 'Open my submission' }).click();
+      await expect(recovered.getByRole('heading', { level: 1 })).toHaveText('We received your work');
+    } finally {
+      await newDevice.close();
+    }
     const noOverflow = await resumed.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(noOverflow).toBe(true);
     expect(errors).toEqual([]);

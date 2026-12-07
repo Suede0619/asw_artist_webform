@@ -25,6 +25,7 @@ export function Landing() {
         {saved && <p role="status">Your draft is saved. Return in this browser to continue.</p>}
         <div className="actions">
           <a className="button" href={route('/apply')}>{saved ? 'Continue my submission' : 'Start my submission'}</a>
+          <a className="quiet-link" href={route('/apply?manage=1')}>Manage my submission</a>
           <a className="quiet-link" href={route('/callback')}>Request a call</a>
         </div>
       </div>
@@ -55,7 +56,7 @@ function RequestLink() {
   }
   if (document.body.hasAttribute('data-email-unavailable')) {
     return <Panel title="Return to your submission" intro="Open the form in the browser you used to start your submission, or use the private link you saved.">
-      <a className="button" href={route('/apply')}>Open the artist form</a>
+      <a className="button" href={route('/apply?manage=1')}>Manage my submission</a>
     </Panel>;
   }
   if (phase === 'sent') {

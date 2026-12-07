@@ -16,6 +16,14 @@ export function Application() {
     const load = manage ? request('/application') : request('/application', 'POST', { campaign: campaign() });
     load.then(setApplication).catch(setError);
   }, [manage]);
+  if (manage && error?.status === 401) return <Panel title="Return to your submission"
+    intro="Open this page in the browser where you’re still signed in, or use your saved private link.">
+    <div className="actions">
+      {!document.body.hasAttribute('data-email-unavailable') &&
+        <a className="button" href={route('/resume')}>Email me a new link</a>}
+      <a className="quiet-link" href={route('/')}>Back to the artist invitation</a>
+    </div>
+  </Panel>;
   if (error) return <Panel title="Open your submission">
     <ErrorBox error={error} />
     <a className="button" href={route(manage ? '/resume' : '/apply')}>{manage ? 'Recover my submission' : 'Try again'}</a>
@@ -348,6 +356,7 @@ function SubmissionStatus({ application, update }) {
   const [workId, setWork] = useState('');
   const [feedback, setFeedback] = useState('');
   const [savedLink, setSavedLink] = useState('');
+  const [linkFeedback, setLinkFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [reportKey, setReportKey] = useState(() => crypto.randomUUID());
@@ -382,10 +391,10 @@ function SubmissionStatus({ application, update }) {
   async function emailLink() {
     setBusy(true);
     setError(null);
-    setFeedback('');
+    setLinkFeedback('');
     try {
       await request('/application/link', 'POST', undefined, application.id);
-      setFeedback('Check your email for a private link to your submission.');
+      setLinkFeedback('Check your email for a private link to your submission.');
     } catch (failure) {
       setError(failure);
     } finally {
@@ -408,6 +417,7 @@ function SubmissionStatus({ application, update }) {
   async function createSavedLink() {
     setBusy(true);
     setError(null);
+    setLinkFeedback('');
     try {
       const { url } = await request('/application/saved-link', 'POST', undefined, application.id);
       setSavedLink(url);
@@ -417,11 +427,36 @@ function SubmissionStatus({ application, update }) {
       setBusy(false);
     }
   }
+  async function copySavedLink() {
+    try {
+      await navigator.clipboard.writeText(savedLink);
+      setLinkFeedback('Private link copied.');
+    } catch {
+      setLinkFeedback('Select and copy the private link above.');
+    }
+  }
+  function chooseAction(action) {
+    setKind(action);
+    setNote('');
+    setWork('');
+    setFeedback('');
+    setError(null);
+    setReportKey(crypto.randomUUID());
+  }
   const current = application.draft.works.filter((work) => work.availability === 'available');
   const saleOptions = new Map([...application.publishedWorks, ...current].map(({ id, title }) => [id, title]));
   const title = { withdrawn: 'Submission withdrawn', published: 'Your profile is published',
     draft: 'Manage your draft', changes_requested: 'Manage your submission' }[application.status] || 'We received your work';
   const submitted = application.status === 'submitted';
+  const withdrawn = application.status === 'withdrawn';
+  const actions = [
+    ...(saleOptions.size && application.status !== 'draft' ? [{ kind: 'sale', title: 'Report a sold work',
+      description: 'Mark the work sold and remove it from your public gallery if it’s listed.', button: 'Mark work sold' }] : []),
+    ...(application.status !== 'draft' ? [{ kind: 'correction', title: 'Request a correction',
+      description: 'Tell the review team what needs to change, such as a price or a credit.', button: 'Send correction request' }] : []),
+    { kind: 'withdrawal', title: 'Withdraw my submission',
+      description: 'Close this submission and remove any published profile and artwork.', button: 'Withdraw submission' },
+  ];
   const receipt = application.draft.permissions.publicUse ? SUBMISSION_RECEIPT :
     'Thank you for sharing your work. We’ll contact you about permission to publish.';
   return <Panel title={title} intro={submitted ? receipt : undefined}>
@@ -435,40 +470,55 @@ function SubmissionStatus({ application, update }) {
       {application.emailVerified===false && application.canEmailLink &&
         <p>Verify your submission email before connecting a payout account.</p>}
     </section>}
-    {submitted && <p>If a piece sells or its price changes, please let us know before publication.</p>}
-    {feedback && <p role="status" className="notice">{feedback}</p>}
-    {application.status !== 'withdrawn' && <form className="stack review-block" onSubmit={send}>
-      <Select id="report-kind" label="Send an update" value={kind} required
-        options={[['', 'Choose an update'],
-          ...(saleOptions.size && application.status !== 'draft' ? [['sale', 'Report a sold work']] : []),
-          ...(application.status !== 'draft' ? [['correction', 'Request a correction']] : []),
-          ['withdrawal', 'Withdraw my submission']]}
-        onChange={(event) => { setKind(event.target.value); setNote(''); setWork(''); setReportKey(crypto.randomUUID()); }} />
-      {kind === 'sale' && <Select id="report-work" label="Which work sold?" value={workId} required
-        options={[['', 'Choose a work'], ...saleOptions]} onChange={(event) => setWork(event.target.value)} />}
-      {kind && <TextArea id="report-note" label={kind === 'correction' ? 'What needs to change?' : 'Note (optional)'}
-        maxLength={1200} rows={3} required={kind === 'correction'} value={note} onChange={(event) => setNote(event.target.value)} />}
-      {kind && <button className="button left" disabled={busy}>{busy ? 'Sending…' : 'Send update'}</button>}
-    </form>}
-    <ErrorBox error={error} />
-    <div className="actions next-actions">
+    {application.reviewNote && application.status === 'changes_requested' &&
+      <p className="notice"><strong>Note from our editors</strong><br />{application.reviewNote}</p>}
+    {!withdrawn && <div className="actions">
       {application.status === 'published' && <button type="button" className="button secondary"
         disabled={busy} onClick={revise}>Update my profile or artwork</button>}
-      {editable(application.status) && <a className="quiet-link" href={route('/apply')}>Return to editing</a>}
-      {application.canEmailLink && application.status !== 'withdrawn' &&
-        <button type="button" className="text-button" disabled={busy} onClick={emailLink}>
-          {application.catalogUrl && application.emailVerified===false ? 'Email me a verification link' : 'Email me a private link'}
-        </button>}
-      {!savedLink && application.status !== 'withdrawn' &&
-        <button type="button" className="text-button" disabled={busy} onClick={createSavedLink}>Save a private link</button>}
-      <button type="button" className="text-button" onClick={logout}>Sign out</button>
-    </div>
-    {savedLink && application.status !== 'withdrawn' && <div className="stack">
-      <label className="field" htmlFor="saved-submission-link">
-        <span>Private submission link</span>
-        <input id="saved-submission-link" type="text" value={savedLink} readOnly onFocus={event => event.target.select()} />
-      </label>
-      <p className="field-hint">Copy this link somewhere private. It opens your submission once within six months. You can save a new link after you use it.</p>
+      {editable(application.status) && <a className="button" href={route('/apply')}>Continue editing</a>}
     </div>}
+    {!withdrawn && <section className="stack compact review-block" aria-labelledby="return-to-submission">
+      <h2 id="return-to-submission">Return to this submission</h2>
+      <p>On this browser, choose <a className="quiet-link" href={route('/apply?manage=1')}>Manage my submission</a> from the artist invitation while you’re signed in. To return on another device or after signing out, save a private link.</p>
+      <div className="actions">
+        {!savedLink && <button type="button" className="button secondary" disabled={busy} onClick={createSavedLink}>Save a private link</button>}
+        {application.canEmailLink && <button type="button" className="text-button" disabled={busy} onClick={emailLink}>
+          {application.emailVerified ? 'Email me a private link' : 'Email me a verification link'}
+        </button>}
+      </div>
+      {savedLink && <>
+        <Field id="saved-submission-link" label="Private submission link" type="text" value={savedLink}
+          readOnly onFocus={event => event.target.select()} />
+        <button type="button" className="button secondary left" onClick={copySavedLink}>Copy private link</button>
+        <p className="field-hint">Keep this link private. It works once within six months. You can save a new one after you open it.</p>
+      </>}
+      <div role="status">{linkFeedback}</div>
+    </section>}
+    {feedback && <p role="status" className="notice">{feedback}</p>}
+    {!withdrawn && <section className="stack compact review-block" aria-labelledby="submission-updates">
+      <h2 id="submission-updates">Updates to your submission</h2>
+      <ul className="submission-actions">
+        {actions.map(item => <li key={item.kind}>
+          <button type="button" className={'text-button' + (item.kind === 'withdrawal' ? ' remove' : '')}
+            aria-expanded={kind === item.kind} aria-controls={'report-' + item.kind} disabled={busy}
+            onClick={() => chooseAction(kind === item.kind ? '' : item.kind)}>{item.title}</button>
+          <p className="field-hint">{item.description}</p>
+          <div id={'report-' + item.kind}>
+            {kind === item.kind && <form className="stack compact submission-report" onSubmit={send}>
+              {kind === 'sale' && <Select id="report-work" label="Which work sold?" value={workId} required
+                options={[['', 'Choose a work'], ...saleOptions]} onChange={(event) => setWork(event.target.value)} />}
+              <TextArea id="report-note" label={kind === 'correction' ? 'What needs to change?' : 'Note (optional)'}
+                maxLength={1200} rows={3} required={kind === 'correction'} value={note} onChange={(event) => setNote(event.target.value)} />
+              <div className="actions">
+                <button className="button" disabled={busy}>{busy ? 'Sending…' : item.button}</button>
+                <button type="button" className="text-button" disabled={busy} onClick={() => chooseAction('')}>Cancel</button>
+              </div>
+            </form>}
+          </div>
+        </li>)}
+      </ul>
+    </section>}
+    <ErrorBox error={error} />
+    <div className="actions next-actions"><button type="button" className="text-button" onClick={logout}>Sign out</button></div>
   </Panel>;
 }

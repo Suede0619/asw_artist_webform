@@ -116,8 +116,8 @@ input:not([type='checkbox']), select, textarea {
   border-radius: 0; border: 1px solid var(--control-rule); color: var(--ink); background: var(--white);
 }
 @supports (appearance: base-select) and selector(::picker(select)) {
-  .main-fields select, .main-fields select::picker(select) { appearance: base-select; }
-  .main-fields select::picker(select) {
+  :is(.main-fields, .submission-report) select, :is(.main-fields, .submission-report) select::picker(select) { appearance: base-select; }
+  :is(.main-fields, .submission-report) select::picker(select) {
     position-area: block-end span-inline-end;
     position-try-order: normal;
     position-try-fallbacks: flip-block;
@@ -129,8 +129,8 @@ input:not([type='checkbox']), select, textarea {
     background: var(--white);
     color: var(--ink);
   }
-  .main-fields select option { padding: .55rem .8rem; }
-  .main-fields select option:where(:hover, :focus-visible, :checked) { background: var(--soft); }
+  :is(.main-fields, .submission-report) select option { padding: .55rem .8rem; }
+  :is(.main-fields, .submission-report) select option:where(:hover, :focus-visible, :checked) { background: var(--soft); }
 }
 input[type='file'] { padding: .5rem; max-width: 100%; }
 input[type='file']::file-selector-button {
@@ -176,6 +176,10 @@ legend { margin: 0 0 .85rem; font-family: var(--serif); font-size: 1.35rem; }
 .form-column h2 { margin-bottom: .65rem; }
 .form-column .problem { margin-bottom: 1rem; }
 .next-actions { margin-top: 1.8rem; padding-top: 1.35rem; border-top: 1px solid var(--rule); }
+.submission-actions { list-style: none; margin: 0; padding: 0; }
+.submission-actions li { margin: 0; padding: .55rem 0; }
+.submission-actions li + li { border-top: 1px solid var(--rule); }
+.submission-report { margin-top: .65rem; }
 .main-fields > .problem { margin-top: 1rem; }
 .main-fields :is(.field, .check-field):not(:has(> .field-error))::after { content: ''; }
 .main-fields :is(.field, .check-field)::after, .main-fields :is(.field, .check-field) > .field-error {
