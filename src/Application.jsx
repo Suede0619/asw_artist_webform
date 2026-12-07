@@ -296,9 +296,6 @@ function EditApplication({ application, onSubmitted }) {
     <div className="form-column" onBlur={() => flush().catch(() => {})}>
       {application.reviewNote && <p className="notice"><strong>Note from our editors</strong><br />{application.reviewNote}</p>}
       <h2 id="step-heading" tabIndex="-1">{steps[stepIndex][1]}</h2>
-      {Object.keys(issues).length > 0 && <p className="problem" id="step-errors" role="alert" tabIndex="-1">
-        {issues.works || 'Check the highlighted fields before continuing.'}
-      </p>}
       {saveState.error && <div className="problem">
         <p>{saveState.error.message}</p>
         {saveState.error.status === 409 ? <button className="text-button" type="button"
@@ -336,6 +333,9 @@ function EditApplication({ application, onSubmitted }) {
               {busy ? 'Saving…' : draft.step === 'review' ? 'Submit my work' : 'Continue'}
             </button>
           </div>
+          {Object.keys(issues).length > 0 && <p className="problem" id="step-errors" role="alert" tabIndex="-1">
+            {issues.works || 'Check the highlighted fields before continuing.'}
+          </p>}
         </fieldset>
       </form>
     </div>

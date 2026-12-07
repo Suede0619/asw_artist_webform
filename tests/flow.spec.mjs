@@ -85,6 +85,19 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await portrait.setInputFiles({ name: 'test-photo.jpg', mimeType: 'image/jpeg', buffer: image });
     await page.getByLabel('Portrait credit').fill('Fictional credit');
     await page.getByLabel('I have permission to share this portrait for review.').check();
+    await page.getByText('Optional profile details', { exact: true }).click();
+    const website = page.getByLabel('Artist website (optional)');
+    await website.fill('artist.example');
+    const profilePositions = () => page.locator('[id="profile.website"], [id="profile.contactLink"], [id="profile.studio"]')
+      .evaluateAll(controls => controls.map(control => [control.getBoundingClientRect().top + window.scrollY, control.offsetHeight]));
+    await page.evaluate(() => document.fonts.ready);
+    const beforeWebsiteError = await profilePositions();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    const websiteError = page.getByText('Enter a full web address for your artist website.');
+    await expect(websiteError).toBeVisible();
+    await expect(websiteError).toHaveCSS('font-size', '13px');
+    expect(await profilePositions()).toEqual(beforeWebsiteError);
+    await website.fill('https://artist.example');
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('heading', { name: 'Artwork', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save and exit' }).click();
@@ -118,6 +131,25 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       await expect(work.getByLabel('Title')).toBeFocused();
       await work.getByLabel('Title').fill('Fictional work ' + i);
       await work.getByLabel('About this work').fill('A fictional work for the test.');
+      if (i === 1) {
+        const workPositions = () => work.locator('input, select, textarea')
+          .evaluateAll(controls => controls.map(control => [control.getBoundingClientRect().top + window.scrollY, control.offsetHeight]));
+        const phone = resumed.viewportSize();
+        const desktop = { width: 1180, height: 850 };
+        const beforeWorkErrors = await workPositions();
+        await resumed.setViewportSize(desktop);
+        const beforeDesktopErrors = await workPositions();
+        await resumed.setViewportSize(phone);
+        await resumed.getByRole('button', { name: 'Continue' }).click();
+        const heightError = work.getByText('Enter a positive height.');
+        await expect(heightError).toBeVisible();
+        expect(await workPositions()).toEqual(beforeWorkErrors);
+        const heightBox = await work.getByLabel('Height').boundingBox();
+        expect((await heightError.boundingBox()).y).toBeGreaterThan(heightBox.y + heightBox.height);
+        await resumed.setViewportSize(desktop);
+        expect(await workPositions()).toEqual(beforeDesktopErrors);
+        await resumed.setViewportSize(phone);
+      }
       await work.getByLabel('Medium or materials').fill('Oil on paper');
       await work.getByLabel('Height').fill('10');
       await work.getByLabel('Width').fill('12');
