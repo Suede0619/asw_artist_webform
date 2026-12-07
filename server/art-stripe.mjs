@@ -25,6 +25,7 @@ export function installArtStripe({ app, router, config, db, member, identity, re
   async function stripe(path,{fields,idempotency}={}) {
     const response=await fetcher('https://api.stripe.com/v1/'+path,{
       method:fields?'POST':'GET',headers:{Authorization:'Bearer '+settings.key,
+        'Stripe-Version':'2026-11-18.endive',
         ...(fields?{'Content-Type':'application/x-www-form-urlencoded'}:{}),
         ...(idempotency?{'Idempotency-Key':idempotency}:{})},
       body:fields&&new URLSearchParams(fields),signal:AbortSignal.timeout(13000),
@@ -194,7 +195,7 @@ export function installArtStripe({ app, router, config, db, member, identity, re
     }
     const session=order.checkout_id ? await stripe('checkout/sessions/'+order.checkout_id) :
       await stripe('checkout/sessions',{idempotency:'asw-art-sandbox-'+order.id,fields:{
-        mode:'payment','payment_method_types[0]':'card',client_reference_id:order.id,
+        mode:'payment','allowed_payment_method_types[0]':'card',client_reference_id:order.id,
         success_url:returnPage+'&checkout=returned',cancel_url:returnPage+'&checkout=canceled',
         expires_at:expiresAt,
         'line_items[0][quantity]':'1','line_items[0][price_data][currency]':'usd',

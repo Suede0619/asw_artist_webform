@@ -81,6 +81,7 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
   assert.equal(successful.status,200,await successful.clone().text());
   assert.deepEqual(await successful.json(),{url:'https://checkout.stripe.com/test',amount:10003,fee:2001,artist:8002});
   assert.equal(stripeFields.get('payment_intent_data[application_fee_amount]'),'2001');
+  assert.equal(stripeFields.get('allowed_payment_method_types[0]'),'card');
   assert.equal(stripeFields.get('payment_intent_data[transfer_data][destination]'),'acct_fixture');
   assert.match(stripeKey,/^asw-art-sandbox-/);
   assert.match(stripeFields.get('success_url'),/\/santa-fe\/artists\/example-artist\/[^/]+\?order=[a-f0-9-]+&checkout=returned$/);
