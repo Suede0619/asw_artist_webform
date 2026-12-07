@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import nodemailer from 'nodemailer';
-import { cleanEmail, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
+import { artistCatalogUrl, cleanEmail, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
 import { DAY, digest, secret } from './security.mjs';
 
 const MAX_ATTEMPTS = 5;
@@ -82,13 +82,36 @@ export async function queueReviewNotification(db, config, { id, revision }, now)
     .run(randomUUID(), 'curator-review:' + id + ':' + revision, id, seal(config.mailKey, message), now, now);
 }
 
+export async function queuePublicationNotice(db,config,application,profile,now) {
+  const {id,revision}=application;
+  const email=draftLinkRecipient(application);
+  if (!email) return;
+  const location=artistCatalogUrl(config.catalogOrigin,profile);
+  const message={
+    to:email,subject:'Your ArtSouthwest artist profile is live',
+    text:'Your approved profile and artwork are now available on ArtSouthwest. Open your page to see the work and share its link.\n\n'+location+'\n\nArtSouthwest',
+  };
+  await db.prepare(`INSERT INTO outbox(id,event_key,app_id,kind,payload,state,next_at,created_at)
+    VALUES(?,?,?,'publication',?,'pending',?,?) ON CONFLICT(event_key) DO NOTHING`)
+    .run(randomUUID(),'publication:'+id+':'+revision,id,seal(config.mailKey,message),now,now);
+}
+
+async function currentPublicationNotice(db,config,row,message) {
+  const record=await db.prepare('SELECT data FROM publications WHERE app_id=?').get(row.app_id);
+  if (!record) return false;
+  const location=artistCatalogUrl(config.catalogOrigin,JSON.parse(record.data));
+  return message.text.split('\n').includes(location);
+}
+
 export function retryMail(db, config, id) {
   return db.transaction(async () => {
     const row = await db.prepare(`SELECT * FROM outbox WHERE id=? AND state='failed'`).get(id);
     if (!row) return false;
     const now = Date.now();
     let payload = row.payload;
-    if (!['receipt', 'curator_review'].includes(row.kind)) {
+    if (row.kind==='publication') {
+      if (!payload || !await currentPublicationNotice(db,config,row,unseal(config.mailKey,payload))) return false;
+    } else if (!['receipt', 'curator_review'].includes(row.kind)) {
       const application = await db.prepare('SELECT id,email,draft,review_note FROM applications WHERE id=?').get(row.app_id);
       if (!application || draftLinkRecipient(application) !== unseal(config.mailKey, row.payload).to) return false;
       payload = seal(config.mailKey, await draftMessage(db, config, application, now, row.kind === 'changes' ? application.review_note : ''));
@@ -139,6 +162,10 @@ export function createOutbox(db, config, send = delivery(config)) {
     if (!row) return false;
     try {
       const message = unseal(config.mailKey, row.payload);
+      if (row.kind==='publication' && !await currentPublicationNotice(db,config,row,message)) {
+        await db.prepare("UPDATE outbox SET state='failed',payload=NULL,last_error='Publication changed before delivery' WHERE id=?").run(row.id);
+        return true;
+      }
       const host = new URL(config.publicUrl).hostname;
       await send({
         ...message, from: config.mailFrom, replyTo: config.replyTo || undefined,

@@ -84,7 +84,7 @@ function projectWork(row, owner) {
     ...(row.owner_id === owner ? { notes, clearance } : {}) };
 }
 
-export function installVisit({ api, app, db, config, media, requireRate, auth = visitorIdentity(config) }) {
+export function installVisit({ api, app, db, config, media, requireRate, onInventoryChange, auth = visitorIdentity(config) }) {
   if (db.sqlite) db.sqlite.exec(readFileSync(schema,'utf8'));
   const router = express.Router();
   api.use('/visit-app', router);
@@ -101,7 +101,7 @@ export function installVisit({ api, app, db, config, media, requireRate, auth = 
     return null;
   }
   const member = async (req,res,next) => { res.locals.visitor = await identity(req,res); next(); };
-  installArtStripe({ app,router,config,db,member,requireRate });
+  installArtStripe({ app,router,config,db,member,identity,requireRate,onInventoryChange });
   router.get('/session', async (req,res) => {
     const user=await identity(req,res,true);
     res.json({ user:user?{id:user.id,name:user.name}:null, signInAvailable:Boolean(auth), demo:config.mobileDemo,

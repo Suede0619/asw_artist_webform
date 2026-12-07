@@ -256,6 +256,14 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(alerts().length, 2);
   assert.equal((await publish(resent.content.revision, false)).status, 422);
   assert.equal((await publish(resent.content.revision)).status, 200);
+  const published=(await sameArtist('/application')).content;
+  assert.match(published.catalogUrl,/\/taos\/artists\/artist-[a-f0-9-]+$/);
+  assert.ok(published.publishedWorks.every(work=>work.catalogUrl===published.catalogUrl+'/'+work.id));
+  await app.outbox.pump();
+  const notice=app.deliveries.filter(mail=>mail.to===email&&mail.subject.includes('profile is live'));
+  assert.equal(notice.length,1);
+  assert.ok(notice[0].text.includes(published.catalogUrl));
+  assert.ok(!notice[0].text.includes('Private visit instructions'));
 
   const { content: catalog, headers: publicHeaders } = await other('/catalog');
   assert.equal(publicHeaders.get('access-control-allow-origin'), '*');

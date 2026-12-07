@@ -71,6 +71,7 @@ function ApplicationReview({ item, close, change }) {
     <div className="review-block">
       <h2>{profile.name || 'Untitled submission'}</h2>
       <p>{statuses[item.status]} · {item.reference}{item.isPublished ? ' · Catalog visible' : ''}</p>
+      {item.catalogUrl && <a className="quiet-link" href={item.catalogUrl}>Open public artist gallery</a>}
       <dl className="summary-list">
         <dt>Private email</dt><dd>{item.email}</dd>
         <dt>Private phone</dt><dd>{profile.phone || '—'}</dd>
@@ -107,6 +108,13 @@ function ApplicationReview({ item, close, change }) {
       </dl>
       <PrivatePhotos images={work.images} />
     </article>)}
+    {item.sandboxOrders?.length>0 && <div className="review-block">
+      <h3>Stripe sandbox orders</h3>
+      <ul>{item.sandboxOrders.map(order=><li key={order.id}>
+        {order.title} · {order.id.slice(0,8).toUpperCase()} · {order.state} ·
+        {' $'+(order.amount/100).toFixed(2)+' total · $'+(order.fee/100).toFixed(2)+' commission'}
+      </li>)}</ul>
+    </div>}
     {item.reports.length > 0 && <div className="review-block">
       <h3>Artist updates</h3>
       <ul>{item.reports.map((report, index) =>
@@ -309,6 +317,7 @@ export function ReviewDesk() {
       {dashboard.notifications.map((item) => <article className="desk-row" key={item.id}>
         <div><h3>{({
           resume: 'Private link', receipt: 'Submission receipt', changes: 'Correction request', curator_review: 'Curator review alert',
+          publication: 'Publication notice',
         })[item.kind] || 'Email'}</h3>
           <p>{item.state} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} · {dateText(item.created_at)}</p>
           {item.last_error && <p>{item.last_error}</p>}</div>

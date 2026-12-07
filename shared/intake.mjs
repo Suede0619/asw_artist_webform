@@ -170,3 +170,7 @@ export function checkDraft(draft, { publishing = false, checkEmail = true } = {}
 export function campaignId(value) {
   return value === 'taos-artists' ? 'taos-artists' : 'direct';
 }
+
+export function artistCatalogUrl(origin, {market,city,slug}) {
+  return new URL('/'+(market || catalogMarket(city))+'/artists/'+slug,origin).href;
+}

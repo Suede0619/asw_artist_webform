@@ -426,6 +426,15 @@ function SubmissionStatus({ application, update }) {
     'Thank you for sharing your work. We’ll contact you about permission to publish.';
   return <Panel title={title} intro={submitted ? receipt : undefined}>
     <dl className="summary-list"><dt>Reference</dt><dd>{application.reference}</dd><dt>Status</dt><dd>{submitted ? 'Submitted' : statuses[application.status]}</dd></dl>
+    {application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">
+      <a className="button secondary left" href={application.catalogUrl}>Open my public gallery</a>
+      {application.publishedWorks.length>0 && <ul>
+        {application.publishedWorks.map(work=><li key={work.id}><a className="quiet-link" href={work.catalogUrl}>{work.title}</a></li>)}
+      </ul>}
+      {application.payoutSetupUrl && <a className="quiet-link" href={application.payoutSetupUrl}>Set up Stripe sandbox payouts</a>}
+      {application.emailVerified===false && application.canEmailLink &&
+        <p>Verify your submission email before connecting a payout account.</p>}
+    </section>}
     {submitted && <p>If a piece sells or its price changes, please let us know before publication.</p>}
     {feedback && <p role="status" className="notice">{feedback}</p>}
     {application.status !== 'withdrawn' && <form className="stack review-block" onSubmit={send}>
@@ -447,7 +456,9 @@ function SubmissionStatus({ application, update }) {
         disabled={busy} onClick={revise}>Update my profile or artwork</button>}
       {editable(application.status) && <a className="quiet-link" href={route('/apply')}>Return to editing</a>}
       {application.canEmailLink && application.status !== 'withdrawn' &&
-        <button type="button" className="text-button" disabled={busy} onClick={emailLink}>Email me a private link</button>}
+        <button type="button" className="text-button" disabled={busy} onClick={emailLink}>
+          {application.catalogUrl && application.emailVerified===false ? 'Email me a verification link' : 'Email me a private link'}
+        </button>}
       {!savedLink && application.status !== 'withdrawn' &&
         <button type="button" className="text-button" disabled={busy} onClick={createSavedLink}>Save a private link</button>}
       <button type="button" className="text-button" onClick={logout}>Sign out</button>

@@ -113,6 +113,7 @@ export function loadConfig(env = process.env) {
       (env.CATALOG_ORIGIN || publicUrl.origin)!=='https://artsouthwest.com' ?
       {key:env.ART_STRIPE_TEST_KEY,webhook:env.ART_STRIPE_TEST_WEBHOOK} : null,
     databaseUrl, objectStorage: databaseUrl ? storage : null,
+    catalogOrigin: env.CATALOG_ORIGIN || (production ? 'https://artsouthwest.com' : publicUrl.origin),
     catalogDir: env.CATALOG_DIR ? resolve(env.CATALOG_DIR) : null,
     itineraryKey: env.ITINERARY_OPENAI_API_KEY || '',
     itineraryModel: env.ITINERARY_OPENAI_MODEL || 'gpt-4o-mini',

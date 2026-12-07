@@ -1,7 +1,8 @@
 const REFRESH_INTERVAL = 15_000;
 
-export function createPublicationFeed(db) {
-  const select = db.prepare('SELECT data FROM publications ORDER BY published_at DESC');
+export function createPublicationFeed(db, { sandbox = false } = {}) {
+  const select = db.prepare('SELECT app_id,data FROM publications ORDER BY published_at DESC');
+  const soldWorks = sandbox && db.prepare("SELECT application_id,work_id FROM art_sandbox_orders WHERE state='paid'");
   let artists = [];
   let refreshedAt = 0;
   let generation = 0;
@@ -10,9 +11,15 @@ export function createPublicationFeed(db) {
   function refresh() {
     if (pending) return pending;
     const version = generation;
-    pending = select.all().then(rows => {
+    pending = Promise.all([select.all(),soldWorks ? soldWorks.all() : []]).then(([rows,sales]) => {
       if (version !== generation) return;
-      artists = rows.map(row => JSON.parse(row.data));
+      const sold=new Set(sales.map(row=>row.application_id+'/'+row.work_id));
+      artists = rows.map(row => {
+        const artist=JSON.parse(row.data);
+        if (sold.size) artist.works=artist.works.map(work=>sold.has(row.app_id+'/'+work.id)?
+          {...work,availability:'sold',sandboxSale:true}:work);
+        return artist;
+      });
       refreshedAt = Date.now();
     }).finally(() => { pending = undefined; });
     return pending;

@@ -8,6 +8,7 @@ import express from 'express';
 import { installArtStripe } from '../server/art-stripe.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { createStore } from '../server/store.mjs';
+import { createPublicationFeed } from '../server/publications.mjs';
 
 test('artwork checkout reserves one work, splits the approved price and reconciles signed test payments',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'asw-art-stripe-'));
@@ -17,17 +18,22 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
     ART_STRIPE_TEST_WEBHOOK:'whsec_fixture',
   });
   const db=createStore(config);
-  const work=randomUUID();
+  const work=randomUUID(), otherWork=randomUUID();
   await db.prepare("INSERT INTO applications (id,email,campaign,status,revision,draft,created_at,updated_at,first_submitted_at) VALUES ('artist','seller@example.test','test','published',1,'{}',0,0,1)").run();
   await db.prepare("INSERT INTO publications (app_id,slug,data,revision,published_at) VALUES ('artist','example-artist',?,1,0)")
-    .run(JSON.stringify({works:[{id:work,seller:'artist',title:'A test study',price:{currency:'USD',amountMinor:10003}}]}));
+    .run(JSON.stringify({market:'santa-fe',slug:'example-artist',works:[work,otherWork].map((id,index)=>({
+      id,seller:'artist',title:'A test study '+index,price:{currency:'USD',amountMinor:10003},
+    }))}));
   const app=express();
   const router=express.Router();
-  let session, stripeFields, stripeKey;
-  const member=(req,res,next)=>{
+  let session, stripeFields, stripeKey, sessionCount=0;
+  const identity=async req=>{
     const id=req.get('X-Fixture-Member');
-    if(!id) return res.sendStatus(401);
-    res.locals.visitor={id,email:id+'@example.test'};
+    return id ? {id,email:id+'@example.test'} : null;
+  };
+  const member=async (req,res,next)=>{
+    res.locals.visitor=await identity(req);
+    if(!res.locals.visitor) return res.sendStatus(401);
     next();
   };
   async function fetcher(url,options) {
@@ -38,14 +44,15 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
     if(name==='checkout/sessions' && options.method==='POST') {
       stripeFields=options.body;
       stripeKey=options.headers['Idempotency-Key'];
-      session={id:'cs_test_fixture',livemode:false,status:'open',url:'https://checkout.stripe.com/test',
+      session={id:'cs_test_fixture_'+ ++sessionCount,livemode:false,status:'open',url:'https://checkout.stripe.com/test',
         client_reference_id:stripeFields.get('client_reference_id'),metadata:{art_order:stripeFields.get('metadata[art_order]')}};
       return Response.json(session);
     }
-    if(name==='checkout/sessions/cs_test_fixture') return Response.json(session);
+    if(name==='checkout/sessions/'+session?.id) return Response.json(session);
     throw new Error('Unexpected provider call '+name);
   }
-  installArtStripe({app,router,config,db,member,requireRate:async()=>{},fetcher});
+  const feed=createPublicationFeed(db,{sandbox:true});
+  installArtStripe({app,router,config,db,member,identity,onInventoryChange:feed.invalidate,requireRate:async()=>{},fetcher});
   app.use('/api/visit-app',express.json(),router);
   app.use((error,_req,res,_next)=>res.status(error.status||500).json({message:error.message}));
   const server=app.listen(0,'127.0.0.1');
@@ -56,21 +63,30 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
     await rm(directory,{recursive:true,force:true});
   });
   const origin='http://127.0.0.1:'+server.address().port+'/api/visit-app/art-stripe';
-  const request=(path,owner,body)=>fetch(origin+path,{
-    method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(owner?{'X-Fixture-Member':owner}:{})},
+  const request=(path,owner,body,cookie)=>fetch(origin+path,{
+    method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(owner?{'X-Fixture-Member':owner}:{}),...(cookie?{cookie}:{})},
     body:body&&JSON.stringify(body),
   });
   assert.equal((await request('/onboard','buyer',{})).status,403);
   assert.equal((await request('/onboard','seller',{})).status,200);
   const purchase={artist:'example-artist',work};
-  assert.equal((await request('/checkout',null,purchase)).status,401);
-  const checkout=await request('/checkout','buyer',purchase);
-  assert.equal(checkout.status,200,await checkout.clone().text());
-  assert.deepEqual(await checkout.json(),{url:'https://checkout.stripe.com/test',amount:10003,fee:2001,artist:8002});
+  const available=await request('/availability/example-artist/'+work,null);
+  assert.deepEqual(await available.json(),{state:'ready',amount:10003});
+  assert.equal((await request('/checkout','buyer',{...purchase,amount:1})).status,409);
+  assert.equal(sessionCount,0);
+  const [checkout,competing]=await Promise.all([request('/checkout','buyer',purchase),request('/checkout','observer',purchase)]);
+  const winner=checkout.ok?'buyer':'observer';
+  const successful=checkout.ok?checkout:competing;
+  assert.equal((checkout.ok?competing:checkout).status,409);
+  assert.equal(successful.status,200,await successful.clone().text());
+  assert.deepEqual(await successful.json(),{url:'https://checkout.stripe.com/test',amount:10003,fee:2001,artist:8002});
   assert.equal(stripeFields.get('payment_intent_data[application_fee_amount]'),'2001');
   assert.equal(stripeFields.get('payment_intent_data[transfer_data][destination]'),'acct_fixture');
   assert.match(stripeKey,/^asw-art-sandbox-/);
-  assert.equal((await request('/checkout','observer',purchase)).status,409);
+  assert.match(stripeFields.get('success_url'),/\/santa-fe\/artists\/example-artist\/[^/]+\?order=[a-f0-9-]+&checkout=returned$/);
+  const returnPath='/return/'+session.metadata.art_order;
+  assert.equal((await request(returnPath,'seller')).status,404);
+  assert.equal((await (await request(returnPath,winner)).json()).state,'reserved');
   const webhook=(signature,body)=>fetch(origin+'/webhook',{method:'POST',
     headers:{'Content-Type':'application/json','Stripe-Signature':signature},body});
   const paid={...session,status:'complete',payment_status:'paid',amount_total:10003,currency:'usd'};
@@ -79,8 +95,24 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
   const time=Math.floor(Date.now()/1000);
   const sign=createHmac('sha256','whsec_fixture').update(time+'.'+event).digest('hex');
   for(let retry=0;retry<2;retry++) assert.equal((await webhook('t='+time+',v1='+sign,event)).status,204);
-  const orders=await (await request('/orders','buyer')).json();
+  const orders=await (await request('/orders',winner)).json();
   assert.equal(orders.length,1);
   assert.equal(orders[0].state,'paid');
-  assert.deepEqual(await (await request('/orders','observer')).json(),[]);
+  assert.deepEqual(await (await request('/orders','seller')).json(),[]);
+  assert.equal(feed.read()[0].works[0].availability,'sold');
+  assert.equal((await (await request('/availability/example-artist/'+work,null)).json()).state,'sold');
+  const guestCheckout=await request('/checkout',null,{...purchase,work:otherWork,amount:10003});
+  assert.equal(guestCheckout.status,200,await guestCheckout.clone().text());
+  const guestCookie=guestCheckout.headers.get('set-cookie');
+  assert.match(guestCookie,/HttpOnly/);
+  assert.match(guestCookie,/SameSite=Lax/);
+  const guestReturn='/return/'+session.metadata.art_order;
+  assert.equal((await request(guestReturn,null)).status,404);
+  assert.equal((await (await request(guestReturn,null,undefined,guestCookie.split(';')[0])).json()).state,'reserved');
+  const returnOwner=guestCookie.split(';')[0];
+  assert.equal((await (await request('/availability/example-artist/'+otherWork,null,undefined,returnOwner)).json()).state,'resume');
+  session={...session,status:'expired'};
+  assert.equal((await (await request(guestReturn,null,undefined,returnOwner)).json()).state,'expired');
+  const next=await request('/checkout','buyer',{...purchase,work:otherWork,amount:10003});
+  assert.equal(next.status,200,await next.clone().text());
 });

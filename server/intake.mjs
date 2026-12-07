@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
-  checkDraft, cleanEmail, emptyDraft, trustedLink, cents, POLICY_VERSION, campaignId, normalPhone, catalogMarket,
+  checkDraft, cleanEmail, emptyDraft, trustedLink, cents, POLICY_VERSION, campaignId, normalPhone, catalogMarket, artistCatalogUrl,
 } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
-import { draftLinkRecipient, queueDraftLink, queueReceipt, queueReviewNotification } from './mail.mjs';
+import { draftLinkRecipient, queueDraftLink, queuePublicationNotice, queueReceipt, queueReviewNotification } from './mail.mjs';
 import { DAY, HOUR, digest, rateLimit, secret } from './security.mjs';
 
 export const editable = (status) => ['draft', 'changes_requested'].includes(status);
@@ -94,12 +94,17 @@ export function createIntake(db, config) {
   async function view(app) {
     const live = await publication.get(app.id);
     const draft = JSON.parse(app.draft);
+    const profile = live && JSON.parse(live.data);
+    const catalogUrl = profile && artistCatalogUrl(config.catalogOrigin,profile);
     return {
       id: app.id, reference: reference(app.id), email: draft.profile.email, status: app.status, revision: app.revision,
       draft, canEmailLink: config.mailEnabled !== false, reviewNote: app.review_note, policyVersion: app.policy_version,
       updatedAt: app.updated_at, submittedAt: app.submitted_at, assets: (await assets.all(app.id)).map(assetView),
       isPublished: Boolean(live),
-      publishedWorks: live ? JSON.parse(live.data).works.map(({ id, title }) => ({ id, title })) : [],
+      catalogUrl,
+      emailVerified: Boolean(app.email),
+      payoutSetupUrl: catalogUrl && app.email && config.artStripe ? new URL('/saved',config.catalogOrigin).href : null,
+      publishedWorks: profile ? profile.works.map(({ id, title }) => ({ id, title, catalogUrl:catalogUrl+'/'+id })) : [],
     };
   }
 
@@ -260,6 +265,9 @@ export function createIntake(db, config) {
         const work = draft.works.find((item) => item.id === workId);
         const publicWork = live && JSON.parse(live.data).works.some((item) => item.id === workId);
         if (!work && !publicWork) throw new IntakeError(404, 'We couldn’t find that work.');
+        if (config.artStripe && await db.prepare("SELECT 1 FROM art_sandbox_orders WHERE application_id=? AND work_id=? AND state IN ('reserved','paid')").get(id,workId)) {
+          throw new IntakeError(409,'This artwork has an active or completed sandbox order. Review it with the ArtSouthwest team.');
+        }
         if (work) work.availability = 'sold';
       }
       await db.prepare('INSERT INTO reports(app_id,request_key,kind,work_id,note,created_at) VALUES(?,?,?,?,?,?)')
@@ -305,8 +313,12 @@ export function createIntake(db, config) {
         await db.prepare("UPDATE applications SET status='published',revision=revision+1,updated_at=?,review_note='' WHERE id=?")
           .run(now, id);
         const updated = await get(id);
-        await replacePublication(db, updated, publicProjection(updated, now, live?.slug || 'artist-' + id), now);
+        const profile=publicProjection(updated, now, live?.slug || 'artist-' + id);
+        await replacePublication(db, updated, profile, now);
         await versionRecord(db, updated, 'published', now);
+        if (!live && config.mailEnabled !== false) {
+          await queuePublicationNotice(db,config,updated,profile,now);
+        }
       }
       if (action === 'changes') {
         if (!note) throw new IntakeError(422, 'Write the changes you want the artist to make.');
@@ -354,8 +366,11 @@ export function createIntake(db, config) {
   }
 
   async function detail(id) {
+    const sandboxOrders=config.artStripe ? await db.prepare(`SELECT id,title,state,amount,fee,created_at FROM art_sandbox_orders
+      WHERE application_id=? ORDER BY created_at DESC LIMIT 50`).all(id) : null;
     return {
       ...await view(await get(id)),
+      sandboxOrders,
       history: await db.prepare(`SELECT actor,action,note,created_at FROM audit
         WHERE subject_kind='application' AND subject_id=? ORDER BY id DESC LIMIT 100`).all(id),
       reports: await db.prepare('SELECT kind,work_id,created_at,note FROM reports WHERE app_id=? ORDER BY created_at DESC').all(id),

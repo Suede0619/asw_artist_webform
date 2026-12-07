@@ -17,6 +17,7 @@ const catalogUrl = process.env.CATALOG_ORIGIN || 'https://artsouthwest.com';
 const env = {
   ...process.env,
   HOST: host,
+  CATALOG_ORIGIN: catalogUrl,
   PUBLIC_URL: artistUrl,
   TRUST_PROXY_HOPS: '1',
   PORT: process.env.PORT || '4280',
@@ -49,9 +50,9 @@ const curator = createApp(atOrigin(curatorUrl, { catalogDir: null, mailEnabled }
   ...publicationCallbacks, onEditorialChange: () => catalog.editorial?.invalidateCalendar(),
 });
 const catalog = createApp(atOrigin(catalogUrl, { mailEnabled: false, reviewerPassword: '', reviewerTeamAccess: '' }), {
-  serveUi: false, getPublications: () => publications.read(), cacheCalendar: true,
+  ...publicationCallbacks, serveUi: false, getPublications: () => publications.read(), cacheCalendar: true,
 });
-publications = createPublicationFeed(catalog.db);
+publications = createPublicationFeed(catalog.db,{sandbox:Boolean(config.artStripe)});
 const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
@@ -153,7 +154,8 @@ if (renderer) {
         sponsorPrice:config.editorial.sponsorPrice };
     }
     const page = renderer.render(path, renderer.usesPublications(path) ? publications.read() : [],
-      { artistOrigin:artistUrl,editorial,mobileVisit:config.mobileVisit,mobileDemo:config.mobileDemo,query:new URL(req.originalUrl,catalogUrl).searchParams });
+      { artistOrigin:artistUrl,editorial,mobileVisit:config.mobileVisit,mobileDemo:config.mobileDemo,
+        artCheckout:Boolean(config.artStripe),query:new URL(req.originalUrl,catalogUrl).searchParams });
     res.status(page.status).type('html').send(page.html);
   });
 } else catalogSite.use(express.static(publicCatalogDir, { dotfiles: 'deny', cacheControl: false }));

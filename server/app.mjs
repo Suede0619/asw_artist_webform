@@ -371,7 +371,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
   const editorial = config.editorial ? createEditorial({ db,config,media,imageResponse,cacheCalendar }) : null;
   const editorialRoutes = editorial && installEditorial({ app,api,editorial,config,reviewer,requireRate,publicHeaders,getPublications,onEditorialChange });
   if (config.mobileVisit && config.catalogDir) {
-    installVisit({ api, app, db, config, media, requireRate, auth: visitorAuth });
+    installVisit({ api, app, db, config, media, requireRate, onInventoryChange:updatePublications, auth: visitorAuth });
   }
   api.use((_req, _res, next) => next(new IntakeError(404, 'Not found.')));
   app.use('/api', api);
