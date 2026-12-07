@@ -1,6 +1,8 @@
 # Mobile visit preview
 
-The catalog renders the mobile experience at `/plan` and `/saved` when the intake origin sets `MOBILE_VISIT_ENABLED=1`. The same routes accept `?classic=1` for the previous planner and saved view. The city browser reads catalog listings and approved event and artwork feeds. The route engine uses the published central Taos schedules in `server/itinerary.mjs`. It keeps venue hours and route constraints outside the model and works when model ranking is unavailable.
+The catalog opens the swipe experience at `/discover` when the intake origin sets `MOBILE_VISIT_ENABLED=1`. The homepage and catalog link to it, and `/discover?city=santa-fe` starts in Santa Fe. Use `/plan` for itineraries and `/saved` for My collection. Existing `/plan#now` and `/plan#art` links still resolve. The planner and collection accept `?classic=1` for their basic views.
+
+Discovery and the catalog use the same approved artwork feed and editorial calendar. The browser checks the calendar again when returning to Now after 90 seconds. Swipes influence local card ordering, with approved event cards shown before places. The route engine uses published Taos and Santa Fe schedules from `server/itinerary.mjs`. It validates venue hours and route constraints before optional model ranking. Set `ITINERARY_OPENAI_API_KEY` privately on Render to enable ranking by the configured model. Typed and dictated requests still use the route engine without the key.
 
 ## Isolated staging settings
 

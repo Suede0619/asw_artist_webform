@@ -8,6 +8,7 @@ import { IntakeError } from './errors.mjs';
 import { assetDirectory, mediaPath, prepareImage, writeAsset } from './media.mjs';
 import { installArtStripe } from './art-stripe.mjs';
 import { authResult, visitorIdentity } from './visit-account.mjs';
+import { itineraryCity, itineraryStart } from './itinerary.mjs';
 
 const schema = new URL('./schema/004-mobile-visit.sql', import.meta.url);
 const uuid = z.uuid();
@@ -35,7 +36,7 @@ const preference = z.object({
     decisions: z.record(z.string().max(260), z.enum(['saved','passed'])).default({}),
     plans: z.array(z.object({
       id: uuid, name: short, input: z.object({
-        date:z.iso.date(), startTime:z.string().max(5), start:z.enum(['plaza','ledoux','fechin']),
+        date:z.iso.date(), startTime:z.string().max(5), start:itineraryStart, city:itineraryCity.optional(),
         hours:z.string().max(3), interest:z.enum(['mixed','art','history']), transport:z.enum(['walk','drive']),
       }), plan: route, tomorrow: route.optional(),
     })).max(12).default([]),

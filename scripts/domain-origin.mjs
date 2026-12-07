@@ -108,7 +108,7 @@ catalogSite.use(async (req, res, next) => {
   const path = getPage(req);
   const query = new URL(req.originalUrl, catalogUrl).searchParams;
   const oldCampaign = path === '/' && query.get('campaign') === 'taos-artists';
-  if (path === '/discover') return res.redirect(302, '/');
+  if (path === '/discover' && (!renderer || !config.mobileVisit || query.has('classic'))) return res.redirect(302, '/');
   if (!oldCampaign && !legacyArtistPages.has(path)) return next();
   const oldCookie = cookie(req, 'asw_artist');
   if (req.method === 'GET' && oldCookie && ['/apply','/start'].includes(path)) {
@@ -141,7 +141,7 @@ if (renderer) {
     const path = getPage(req);
     let editorial = null;
     if (catalog.editorial) {
-      const needsCalendar = /^\/(?:$|plan$|saved$|(?:taos|santa-fe)(?:$|\/whats-on(?:\/|$)))/.test(path);
+      const needsCalendar = /^\/(?:$|discover$|plan$|saved$|(?:taos|santa-fe)(?:$|\/whats-on(?:\/|$)))/.test(path);
       const date = /^\/weekly\/(\d{4}-\d{2}-\d{2})$/.exec(path)?.[1];
       const issueList = path === '/weekly' ? (await catalog.newsletter.list()).filter(issue=>issue.state==='sent') : [];
       const issue = date ? await catalog.newsletter.get(date).catch(error => {

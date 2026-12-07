@@ -43,3 +43,16 @@ test('a swap retains the other stops and the model can only choose an applicatio
   assert.equal(fallback.mode,'suggested');
   assert.deepEqual(fallback.stops,baseline.stops);
 });
+
+test('Santa Fe routes use local landmarks and published closing days',async()=>{
+  const monday=await planItinerary(request({city:'santa-fe',date:'2026-11-30'}),{}, {now});
+  assert.equal(monday.origin,'Santa Fe Plaza, Santa Fe, NM');
+  assert.ok(monday.stops.length>1);
+  assert.ok(monday.stops.every(stop=>stop.id.startsWith('sf-') && stop.id!=='sf-art-museum'));
+  assert.match(monday.map,/Santa\+Fe/);
+  const wednesday=await planItinerary(request({city:'santa-fe',date:'2026-12-02'}),{}, {now});
+  assert.ok(wednesday.stops.some(stop=>stop.id==='sf-art-museum'));
+  assert.ok(wednesday.stops.every(stop=>!['sf-okeeffe','sf-site'].includes(stop.id)));
+  assert.throws(()=>request({city:'santa-fe',start:'ledoux'}));
+  assert.throws(()=>request({city:'santa-fe',location:[36.407,-105.5734]}));
+});
