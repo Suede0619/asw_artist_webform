@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { createApp } from '../server/app.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { renderIssue, createNewsletter } from '../server/editorial-newsletter.mjs';
-import { stripePayments } from '../server/editorial-integrations.mjs';
+import { mailchimpClient, stripePayments } from '../server/editorial-integrations.mjs';
 import { discoverCalendar, sourceEvents } from '../server/editorial-sources.mjs';
 import { denverTime, offsetDate, isIssueDate } from '../shared/editorial.mjs';
 
@@ -111,6 +111,54 @@ test('discovery ranks official rows, deduplicates them, and sends source changes
   item.endDate=offsetDate(day,4);
   assert.equal((await discoverCalendar(f.editorial,settings,new Date(),fetcher)).changed,1);
   assert.equal((await f.editorial.get(initial.id)).revision,2);
+});
+
+test('a contributor can submit an event without a photo and the curator can publish it',async t=>{
+  const f=await fixture(t);
+  const form=new FormData();
+  const fields=values({organizer:'Example Organizer'});
+  for(const [name,value] of Object.entries(fields)) {
+    if (!['imageAlt','imageRights'].includes(name)) form.append(name,value);
+  }
+  const result=await fetch(f.origin+'/api/editorial/submissions/calendar',{
+    method:'POST',headers:{'x-intake-request':'1','idempotency-key':randomUUID()},body:form,
+  });
+  assert.equal(result.status,201,await result.clone().text());
+  const created=await result.json();
+  const cookie=await signIn(f);
+  const queue=await (await f.get('/api/review/editorial',cookie)).json();
+  assert.equal(queue.records[0].draft.organizer,fields.organizer);
+  assert.equal(queue.records[0].image_id,null);
+  await f.approve(created.id,{},cookie);
+  const feed=await (await f.get('/api/editorial/calendar')).json();
+  assert.equal(feed.entries.length,1);
+  assert.equal(feed.entries[0].organizer,undefined);
+  assert.equal(feed.entries[0].contact,undefined);
+});
+
+test('event source adapters preserve organizer dates without inventing an ending time',()=>{
+  const now=new Date('2026-12-06T14:00:00Z');
+  const taos=sourceEvents('<article class="tca-card"><h3 class="tca-card__title"><a href="https://tcataos.org/events/new-show/">Gallery opening</a></h3><time class="tca-times__date" datetime="2026-12-11">Friday</time><ul><li class="tca-slot__time">6:30 PM</li></ul></article>',
+    {url:'https://tcataos.org/events/',city:'taos',venue:'Taos Center for the Arts',adapter:'taos-center'},now);
+  const santaFe=sourceEvents('<a href="https://www.okeeffemuseum.org/events/new-show/" class="FlexibleGridListing-grid-item-link"><h3>Art program</h3><p class="FlexibleGridListing-grid-item-location">A community venue</p><p>Saturday, December 12 10:30 AM</p></a>',
+    {url:'https://www.okeeffemuseum.org/events/',city:'santa-fe',venue:'Georgia O’Keeffe Museum',adapter:'okeeffe-events'},now);
+  assert.deepEqual([...taos,...santaFe].map(({info})=>[info.city,info.startDate,info.startTime,info.endTime,info.endTimeUnlisted]),[
+    ['taos','2026-12-11','18:30','',true],['santa-fe','2026-12-12','10:30','',true],
+  ]);
+});
+
+test('Mailchimp upserts the same email with confirmation and keeps an existing status under recipient control',async()=>{
+  const requests=[];
+  const mailchimp=mailchimpClient({key:'fake-us5',audience:'weekly'},async (url,options)=>{
+    requests.push({url,method:options.method,body:JSON.parse(options.body)});
+    return Response.json({});
+  });
+  await mailchimp.subscribe(' Art@Example.com ');
+  await mailchimp.subscribe('art@example.com');
+  assert.deepEqual(requests[0],requests[1]);
+  assert.match(requests[0].url,/^https:\/\/us5\.api\.mailchimp\.com\/3\.0\/lists\/weekly\/members\/[a-f0-9]{32}$/);
+  assert.deepEqual(requests[0].body,{email_address:'art@example.com',status_if_new:'pending'});
+  assert.equal(requests[0].method,'PUT');
 });
 
 test('weekly approved snapshots use escaped email HTML and return for review if an event changes',async t=>{

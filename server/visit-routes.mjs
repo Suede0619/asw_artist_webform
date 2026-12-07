@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { MAX_BYTES, cleanEmail } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
 import { assetDirectory, mediaPath, prepareImage, writeAsset } from './media.mjs';
+import { installArtStripe } from './art-stripe.mjs';
 import { authResult, visitorIdentity } from './visit-account.mjs';
 
 const schema = new URL('./schema/004-mobile-visit.sql', import.meta.url);
@@ -83,7 +84,7 @@ function projectWork(row, owner) {
     ...(row.owner_id === owner ? { notes, clearance } : {}) };
 }
 
-export function installVisit({ api, db, config, media, requireRate, auth = visitorIdentity(config) }) {
+export function installVisit({ api, app, db, config, media, requireRate, auth = visitorIdentity(config) }) {
   if (db.sqlite) db.sqlite.exec(readFileSync(schema,'utf8'));
   const router = express.Router();
   api.use('/visit-app', router);
@@ -93,15 +94,18 @@ export function installVisit({ api, db, config, media, requireRate, auth = visit
       const result = await auth(req,res).getSession();
       const user = result.data?.user;
       const id = user?.emailVerified && typeof user.id === 'string' && user.id.length <= 160 && user.id;
-      if (id) return { id, name: String(user.name || 'Collector').slice(0,120) };
+      if (id) return { id, email:typeof user.email==='string'?user.email.toLowerCase():null, name: String(user.name || 'Collector').slice(0,120) };
       if (result.error && !optional) throw new IntakeError(503,'We couldn’t verify your sign-in. Try again.');
     }
     if (!optional) throw new IntakeError(401,'Sign in first.');
     return null;
   }
   const member = async (req,res,next) => { res.locals.visitor = await identity(req,res); next(); };
+  installArtStripe({ app,router,config,db,member,requireRate });
   router.get('/session', async (req,res) => {
-    res.json({ user: await identity(req,res,true), signInAvailable: Boolean(auth), demo: config.mobileDemo });
+    const user=await identity(req,res,true);
+    res.json({ user:user?{id:user.id,name:user.name}:null, signInAvailable:Boolean(auth), demo:config.mobileDemo,
+      ...(config.artStripe?{artStripe:true}:{}) });
   });
   router.post('/sign-in/code', async (req,res) => {
     if (!auth) throw new IntakeError(503,'Account sign-in is unavailable.');

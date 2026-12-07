@@ -50,7 +50,7 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
     const previous = await byKey.get(sourceKey);
     const response = record => ({ id:record.id, ...(category === 'sponsor' ? { token:privateToken(record.id) } : {}) });
     if (previous) return response(previous);
-    const imageId = await savePhoto(bytes);
+    const imageId = bytes ? await savePhoto(bytes) : null;
     try {
       return await db.transaction(async () => {
         const id = randomUUID();
@@ -60,7 +60,7 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
         return response(await byKey.get(sourceKey));
       });
     } finally {
-      await removeUnused(imageId).catch(() => console.error('Editorial media cleanup needs attention.'));
+      if (imageId) await removeUnused(imageId).catch(() => console.error('Editorial media cleanup needs attention.'));
     }
   }
   async function upsertCandidate(sourceKey, input, { copy,priority } = {}) {
@@ -118,8 +118,10 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
         return get(id);
       }
       if (choice.action !== 'withdraw' && record.state !== 'pending') throw new IntakeError(409, 'This entry is no longer in review.');
-      if (choice.action === 'approve' && (!record.image_id || (!record.draft.imageRights && !record.draft.imageSource) || !choice.clearance)) {
-        throw new IntakeError(422, 'Confirm the details and publication rights and attach a cleared image.');
+      if (choice.action === 'approve' && (!choice.clearance ||
+          record.category === 'sponsor' && !record.image_id ||
+          record.image_id && !record.draft.imageRights && !record.draft.imageSource)) {
+        throw new IntakeError(422, 'Confirm the details and publication rights. Sponsorships require a cleared image.');
       }
       const now = Date.now();
       let approved = record.approved;

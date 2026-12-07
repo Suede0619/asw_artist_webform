@@ -16,6 +16,20 @@
     "city": "santa-fe",
     "venue": "SITE SANTA FE",
     "adapter": "site-santa-fe",
-    "imageHosts": ["cdn.sanity.io"]
+    "imageHosts": [
+      "cdn.sanity.io"
+    ]
+  },
+  {
+    "url": "https://tcataos.org/events/",
+    "city": "taos",
+    "venue": "Taos Center for the Arts",
+    "adapter": "taos-center"
+  },
+  {
+    "url": "https://www.okeeffemuseum.org/events/",
+    "city": "santa-fe",
+    "venue": "Georgia O’Keeffe Museum",
+    "adapter": "okeeffe-events"
   }
 ]

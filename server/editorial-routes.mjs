@@ -4,7 +4,7 @@ import { MAX_BYTES } from '../shared/intake.mjs';
 import { denverTime, isIssueDate, offsetDate } from '../shared/editorial.mjs';
 import { IntakeError } from './errors.mjs';
 import { createNewsletter } from './editorial-newsletter.mjs';
-import { stripePayments } from './editorial-integrations.mjs';
+import { mailchimpClient, stripePayments } from './editorial-integrations.mjs';
 
 const uuid=z.uuid();
 const proof=z.string().regex(/^[\w-]{43}$/);
@@ -46,6 +46,14 @@ export function installEditorial({ app, api, editorial, config, reviewer, requir
       await payments.receive(req.body,req.get('Stripe-Signature'));
       res.sendStatus(204);
     });
+    api.post('/editorial/newsletter/subscribe',validateRate(requireRate,'newsletter-signup',6),async (req,res)=>{
+      if (!settings.mailchimp.key || !settings.mailchimp.audience) throw new IntakeError(503,'Newsletter signup is opening soon.');
+      const {email,website}=z.object({email:z.email().max(254),website:z.string().max(200).default('')}).parse(req.body);
+      if (website) return res.sendStatus(204);
+      try {await mailchimpClient(settings.mailchimp).subscribe(email);}
+      catch {throw new IntakeError(503,'Signup is temporarily unavailable. Try again later.');}
+      res.sendStatus(204);
+    });
     api.get('/editorial/calendar',async (_req,res)=>{
       const { week, day, end }=await editorial.calendar();
       res.json({ day,end,entries:week });
@@ -57,17 +65,21 @@ export function installEditorial({ app, api, editorial, config, reviewer, requir
     api.post('/editorial/submissions/:category',validateRate(requireRate,'editorial-submit',10),handleUpload(formPayload),async (req,res)=>{
       const category=z.enum(['calendar','sponsor']).parse(req.params.category);
       if (category==='sponsor' && !settings.sponsorPrice) throw new IntakeError(404,'Sponsorship submissions are closed.');
-      if (!req.is('multipart/form-data') || !Buffer.isBuffer(req.body)) throw new IntakeError(415,'Choose an image and fill in the form.');
+      if (!req.is('multipart/form-data') || !Buffer.isBuffer(req.body)) throw new IntakeError(415,'Use the submission form.');
       const key=uuid.parse(req.get('Idempotency-Key'));
       let form;
       try { form=await new Response(req.body,{ headers:{ 'content-type':req.get('content-type') } }).formData(); }
       catch { throw new IntakeError(400,'The submission could not be read.'); }
       const file=form.get('image');
-      if (!file || typeof file==='string') throw new IntakeError(422,'Choose an image for this submission.',{ image:'Choose a photo.' });
+      const hasPhoto=file && typeof file!=='string' && file.size>0;
+      if (category==='sponsor' && !hasPhoto) throw new IntakeError(422,'Choose an image for this submission.',{ image:'Choose a photo.' });
       const fields=Object.fromEntries([...form].filter(([name,value])=>name!=='image'&&typeof value==='string'));
       if (fields.website) throw new IntakeError(422,'The submission could not be accepted.');
       fields.imageRights=fields.imageRights==='on';
-      try { res.status(201).json(await editorial.submit(category,fields,Buffer.from(await file.arrayBuffer()),key)); }
+      if (hasPhoto && (!fields.imageRights || !fields.imageAlt?.trim())) {
+        throw new IntakeError(422,'Add an image description and confirm permission to share it.');
+      }
+      try { res.status(201).json(await editorial.submit(category,fields,hasPhoto?Buffer.from(await file.arrayBuffer()):null,key)); }
       catch (error) { parseFailure(error); }
     });
     api.post('/editorial/sponsorship/:id/status',validateRate(requireRate,'sponsor-status',45),async (req,res)=>{

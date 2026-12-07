@@ -14,7 +14,7 @@ const showTime = time => {
 };
 const dateLabel = row => row.kind==='exhibition'
   ? showDate(row.startDate)+' to '+showDate(row.endDate)
-  : showDate(row.startDate)+', '+showTime(row.startTime)+' to '+(row.startDate!==row.endDate?showDate(row.endDate)+', ':'')+showTime(row.endTime);
+  : showDate(row.startDate)+', '+showTime(row.startTime)+(row.endTime?' to '+(row.startDate!==row.endDate?showDate(row.endDate)+', ':'')+showTime(row.endTime):' · End time unlisted');
 const digestOf = items => digest(JSON.stringify(items));
 function short(value, count=290) {
   return value.length>count ? value.slice(0,count).replace(/\s+\S*$/,'')+'…' : value;

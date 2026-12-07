@@ -4,7 +4,9 @@ import { calendarFields, denverTime, httpsUrl, offsetDate, startsThisWeek } from
 
 const maxSourceBytes = 2_000_000;
 const strip = value => String(value || '').replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|amp|quot|lt|gt);/g, match =>
-  ({ '&nbsp;':' ', '&amp;':'&', '&quot;':'"', '&lt;':'<', '&gt;':'>' })[match]).replace(/\s+/g,' ').trim();
+  ({ '&nbsp;':' ', '&amp;':'&', '&quot;':'"', '&lt;':'<', '&gt;':'>' })[match])
+  .replace(/&#(\d{1,7});/g,(entity,code)=>Number(code)>0 && Number(code)<=0x10ffff ? String.fromCodePoint(Number(code)) : entity)
+  .replace(/\s+/g,' ').trim();
 function clock(value, zone) {
   if (typeof value !== 'string') return ['',''];
   // EventON publishes unpadded dates and offsets. Normalize without changing the stated offset.
@@ -97,10 +99,58 @@ function sourcePhoto(value,input) {
   } catch {}
   return '';
 }
+function localClock(text) {
+  const match=text.trim().match(/^(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b/i);
+  if (!match || Number(match[1])<1 || Number(match[1])>12) return '';
+  return String(Number(match[1])%12+(match[3].toLowerCase()==='pm'?12:0)).padStart(2,'0')+':'+(match[2]||'00');
+}
+function organizerEvent(input,today,through,{source,title,venue,date,startTime}) {
+  const info=calendarFields.safeParse({
+    city:input.city,kind:/opening/i.test(title)?'opening':'event',title:title.slice(0,130),venue:venue.slice(0,140),
+    startDate:date,endDate:date,startTime,endTimeUnlisted:true,source,
+    summary:'See the organizer’s listing for attendance details.',
+  });
+  if (!info.success) return [];
+  return [{key:'feed:'+digest([source,date,startTime].join('|')),info:info.data,inWindow:startsThisWeek(info.data,today,through)}];
+}
+function taosCenter(body,input,today,through) {
+  if (new URL(input.url).hostname!=='tcataos.org') return [];
+  const rows=[];
+  for (const [,card] of body.matchAll(/<article\b[^>]*class="tca-card"[^>]*>([\s\S]*?)<\/article>/gi)) {
+    const event=card.match(/<h3\s+class="tca-card__title">\s*<a\s+href="(https:\/\/tcataos\.org\/events\/[a-z0-9-]+\/)">([\s\S]*?)<\/a>/i);
+    if (!event) continue;
+    const venue=strip(card.match(/class="tca-card__venue">([^<]*)</i)?.[1]) || input.venue;
+    for (const [,date,schedule] of card.matchAll(/<time\s+class="tca-times__date"\s+datetime="(\d{4}-\d{2}-\d{2})"[^>]*>[\s\S]*?<\/time>[\s\S]*?<ul\b[^>]*>([\s\S]*?)<\/ul>/gi)) {
+      for (const [,label] of schedule.matchAll(/class="tca-slot__time">([^<]+)</gi)) {
+        rows.push(...organizerEvent(input,today,through,{source:event[1],title:strip(event[2]),venue,date,startTime:localClock(label)}));
+      }
+    }
+  }
+  return rows;
+}
+function okeeffeEvents(body,input,today,through) {
+  if (new URL(input.url).hostname!=='www.okeeffemuseum.org') return [];
+  const days=Array.from({length:32},(_,index)=>offsetDate(today,index-2));
+  const longDate=new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
+  const rows=[];
+  for (const [,attributes,card] of body.matchAll(/<a\b([^>]*\bclass="FlexibleGridListing-grid-item-link[^"]*"[^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const source=attributes.match(/\bhref="(https:\/\/www\.okeeffemuseum\.org\/events\/[a-z0-9-]+\/)"/i)?.[1];
+    const title=strip(card.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i)?.[1]);
+    const venue=strip(card.match(/<p\b[^>]*class="FlexibleGridListing-grid-item-location[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[1]);
+    const text=strip(card);
+    const timing=text.match(/((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \d{1,2})\s+(\d{1,2}(?::[0-5]\d)?\s*[AP]M)\b/i);
+    if (!source || !title || !timing || /^online$/i.test(venue)) continue;
+    const date=days.find(day=>longDate.format(new Date(day+'T12:00:00Z')).toLowerCase()===timing[1].toLowerCase());
+    if (date) rows.push(...organizerEvent(input,today,through,{source,title,venue:venue||input.venue,date,startTime:localClock(timing[2])}));
+  }
+  return rows;
+}
 export function sourceEvents(body, input, now = new Date()) {
   const today = denverTime(now).slice(0,10);
   const through = offsetDate(today,7);
   if (input.adapter==='harwood-exhibitions') return harwoodExhibitions(body,input,today,through);
+  if (input.adapter==='taos-center') return taosCenter(body,input,today,through);
+  if (input.adapter==='okeeffe-events') return okeeffeEvents(body,input,today,through);
   if (input.adapter==='site-santa-fe') return siteExhibitions(body,input,today,through);
   const chunks = [];
   try { chunks.push(JSON.parse(body)); } catch {
@@ -229,7 +279,7 @@ export async function discoverCalendar(editorial, settings, now = new Date(), fe
     const fallback=info.kind==='exhibition' ? 'An exhibition at '+info.venue+'. See the venue’s listing for visit details.' :
       'A program at '+info.venue+'. See the organizer’s listing for details.';
     if (await editorial.upsertCandidate(key,info,{ copy:copy||fallback, priority })) changed++;
-    if (!photo) continue;
+    if (!settings.fetchSourcePhotos || !photo) continue;
     const record=await editorial.db.prepare('SELECT id,image_id,revision,state FROM editorial_records WHERE source_key=?').get(key);
     if (record?.state!=='pending' || record.image_id) continue;
     try {

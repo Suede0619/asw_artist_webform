@@ -20,7 +20,7 @@ function editorialSettings(env) {
   const sources = z.array(z.object({
     url:z.string().refine(httpsUrl), city:z.enum(['taos','santa-fe']), venue:z.string().max(140).optional(),
     kind:z.enum(['event','exhibition']).optional(), timeZone:z.literal('America/Denver').optional(),
-    adapter:z.enum(['harwood-exhibitions','site-santa-fe']).optional(),
+    adapter:z.enum(['harwood-exhibitions','site-santa-fe','taos-center','okeeffe-events']).optional(),
     imageHosts:z.array(z.string().regex(/^[A-Za-z0-9.-]+$/)).max(8).optional(),
     detailPath:z.string().regex(/^\/[A-Za-z0-9/_-]+\/$/).optional(),
   })).max(15).parse(JSON.parse(env.EDITORIAL_SOURCES || readFileSync(new URL('./editorial/sources.json',import.meta.url),'utf8')));
@@ -108,6 +108,10 @@ export function loadConfig(env = process.env) {
     mobileVisit: env.MOBILE_VISIT_ENABLED === '1',
     mobileAuth: env.MOBILE_AUTH_URL ? { baseUrl: env.MOBILE_AUTH_URL, secret: env.MOBILE_AUTH_COOKIE_SECRET || '' } : null,
     mobileDemo: env.MOBILE_VISIT_DEMOS === '1',
+    artStripe: env.MOBILE_VISIT_ENABLED==='1' && env.ART_STRIPE_SANDBOX==='1' &&
+      /^sk_test_/.test(env.ART_STRIPE_TEST_KEY||'') && /^whsec_/.test(env.ART_STRIPE_TEST_WEBHOOK||'') &&
+      (env.CATALOG_ORIGIN || publicUrl.origin)!=='https://artsouthwest.com' ?
+      {key:env.ART_STRIPE_TEST_KEY,webhook:env.ART_STRIPE_TEST_WEBHOOK} : null,
     databaseUrl, objectStorage: databaseUrl ? storage : null,
     catalogDir: env.CATALOG_DIR ? resolve(env.CATALOG_DIR) : null,
     itineraryKey: env.ITINERARY_OPENAI_API_KEY || '',

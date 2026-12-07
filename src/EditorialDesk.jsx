@@ -60,8 +60,9 @@ function Entry({ item, records, refresh }) {
       {view.kind && <div><dt>Type</dt><dd>{view.kind}{view.relatedTitle ? ' · '+view.relatedTitle:''}</dd></div>}
       <div><dt>Source</dt><dd><a href={view.source||view.destination} target="_blank" rel="noreferrer">{view.ai ? 'Venue source' : 'Link from submitter'}</a></dd></div>
       {view.scheduleStatus && view.scheduleStatus!=='scheduled' && <div><dt>Status</dt><dd>{view.scheduleStatus}</dd></div>}
+      {view.organizer && <div><dt>Organizer</dt><dd>{view.organizer}</dd></div>}
       {view.contact && <div><dt>Private contact</dt><dd>{view.contact}</dd></div>}
-      <div><dt>Photo permission</dt><dd>{view.imageRights?'Declared':'Needs clearance'}{view.imageCredit?' · '+view.imageCredit:''}{view.imageSource&&<> · <a href={view.imageSource} target="_blank" rel="noreferrer">Image source</a></>}</dd></div>
+      <div><dt>Photo permission</dt><dd>{!item.image_id?'No photo attached':view.imageRights?'Declared':'Needs clearance'}{view.imageCredit?' · '+view.imageCredit:''}{view.imageSource&&<> · <a href={view.imageSource} target="_blank" rel="noreferrer">Image source</a></>}</dd></div>
     </dl>
     {item.state==='pending' ? <>
       <label className="editorial-review-field">Public description<textarea value={summary} onChange={event=>setSummary(event.target.value)}
@@ -107,7 +108,7 @@ function Entry({ item, records, refresh }) {
       <Field id={'editorial-note-'+item.id} label="Review note" value={note} onChange={event=>setNote(event.target.value)} />
       <label><input type="checkbox" checked={clearance} onChange={event=>setClearance(event.target.checked)}/> I checked the information and publication permission.</label>
       <div className="actions">
-        <button type="button" className="button" disabled={working||!clearance||!item.image_id||!summary.trim()} onClick={()=>decide('approve')}>
+        <button type="button" className="button" disabled={working||!clearance||(item.category==='sponsor'&&!item.image_id)||!summary.trim()} onClick={()=>decide('approve')}>
           {item.category==='sponsor'?'Approve creative':'Approve and publish'}
         </button>
         <button type="button" className="button secondary" disabled={working} onClick={()=>decide('decline')}>Decline</button>

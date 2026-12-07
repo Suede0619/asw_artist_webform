@@ -148,7 +148,7 @@ if (renderer) {
         return null;
       }) : null;
       editorial = { ...(needsCalendar ? await catalog.editorial.calendar() : {}),
-        signup:config.editorial.signup, issue:issue?.state==='sent' ? issue.contents : null, issueList,
+        signup:config.editorial.signup, newsletterSignup:Boolean(config.editorial.mailchimp.key && config.editorial.mailchimp.audience), issue:issue?.state==='sent' ? issue.contents : null, issueList,
         sponsorEnabled:config.editorial.sponsorPrice>0 && Boolean(config.editorial.stripe.key && config.editorial.stripe.webhook),
         sponsorPrice:config.editorial.sponsorPrice };
     }
@@ -174,6 +174,9 @@ try {
   }
   if (config.mobileVisit && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=4').get())) {
     throw new Error('Run the mobile visit migration before enabling the preview.');
+  }
+  if (config.artStripe && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=5').get())) {
+    throw new Error('Run the artwork checkout migration before enabling Stripe sandbox.');
   }
   await publications.refresh();
   await catalog.editorial?.calendar();

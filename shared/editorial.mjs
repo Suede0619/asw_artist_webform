@@ -22,7 +22,7 @@ export function artistMarket(profile) {
 }
 export const startsThisWeek = (row, day, end) => row.startDate <= end && row.endDate >= day;
 export const expired = (row, when) => row.endDate < when.slice(0, 10) ||
-  (row.kind !== 'exhibition' && row.endDate === when.slice(0, 10) && row.endTime <= when.slice(11));
+  (row.kind !== 'exhibition' && row.endDate === when.slice(0, 10) && Boolean(row.endTime) && row.endTime <= when.slice(11));
 
 export function httpsUrl(value) {
   try {
@@ -46,20 +46,20 @@ export const calendarFields = z.object({
   kind: z.enum(['exhibition','opening','event']),
   title: required(130), venue: required(140), startDate: z.iso.date(),
   endDate: z.iso.date(), startTime: optionalTime, endTime: optionalTime,
-  summary: required(900), source: link, admission: optional(150),
+  endTimeUnlisted:z.boolean().default(false), summary: required(900), source: link, admission: optional(150),
   scheduleStatus: z.enum(['scheduled','rescheduled','canceled','postponed']).default('scheduled'),
   relatedTitle: optional(130), relatedId: z.uuid().or(z.literal('')).default(''),
   artistSlug: publicSlug.or(z.literal('')).default(''),
 }).superRefine((row, ctx) => {
   if (row.startDate > row.endDate) ctx.addIssue({ code:'custom', path:['endDate'], message:'Choose an ending date on or after the start.' });
-  if (row.kind !== 'exhibition' && (!row.startTime || !row.endTime ||
-    row.startDate === row.endDate && row.startTime >= row.endTime)) {
+  if (row.kind !== 'exhibition' && (!row.startTime || !row.endTime && !row.endTimeUnlisted ||
+    row.endTime && row.startDate === row.endDate && row.startTime >= row.endTime)) {
     ctx.addIssue({ code:'custom', path:['endTime'], message:'Give a start time and a later end time for the event.' });
   }
 });
 export const calendarSubmission = z.object({
-  ...calendarFields.shape, ...picture,
-  contact: z.email().max(254),
+  ...calendarFields.shape, endTimeUnlisted:z.literal(false).default(false), imageAlt:optional(180), imageCredit:optional(180), imageRights:z.boolean().default(false),
+  contact: z.email().max(254), organizer:optional(140),
 }).superRefine((row, ctx) => {
   const result = calendarFields.safeParse(row);
   if (!result.success) for (const issue of result.error.issues) ctx.addIssue(issue);

@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { IntakeError } from './errors.mjs';
 import { sameSecret } from './security.mjs';
 import { denverTime } from '../shared/editorial.mjs';
@@ -17,6 +17,12 @@ export function mailchimpClient(settings, fetcher=fetch) {
       'content-type':'application/json' }, body:body === undefined ? undefined : JSON.stringify(body),
   },fetcher);
   return {
+    subscribe(email) {
+      const normalized=email.trim().toLowerCase();
+      const id=createHash('md5').update(normalized).digest('hex');
+      return call('/lists/'+encodeURIComponent(settings.audience)+'/members/'+id,'PUT',
+        { email_address:normalized,status_if_new:'pending' });
+    },
     async find(title, issueDate) {
       for (let offset=0;offset<1000;offset+=100) {
         const params = new URLSearchParams({ list_id:settings.audience, count:'100', offset:String(offset),
