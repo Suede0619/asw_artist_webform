@@ -153,7 +153,21 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       await work.getByLabel('Medium or materials').fill('Oil on paper');
       await work.getByLabel('Height').fill('10');
       await work.getByLabel('Width').fill('12');
-      await work.getByLabel('Units').selectOption('in');
+      const units = work.getByLabel('Units');
+      if (i === 1) {
+        for (const select of [units, work.getByLabel('Available for sale')]) {
+          await select.evaluate(element => element.scrollIntoView({ block: 'center' }));
+          await select.press('Space');
+          await expect.poll(() => select.evaluate(element => element.matches(':open'))).toBe(true);
+          const control = await select.boundingBox();
+          const firstOption = await select.locator('option').first().boundingBox();
+          expect(firstOption.y).toBeGreaterThanOrEqual(control.y + control.height);
+          expect(Math.abs(firstOption.x - control.x)).toBeLessThanOrEqual(2);
+          await select.press('Escape');
+          await expect.poll(() => select.evaluate(element => element.matches(':open'))).toBe(false);
+        }
+      }
+      await units.selectOption('in');
       await work.getByLabel('Retail price (USD)').fill('125.00');
       await work.getByLabel('Available for sale').selectOption('available');
       await work.getByLabel('Who handles the sale?').selectOption('artist');

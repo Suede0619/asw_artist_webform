@@ -115,6 +115,23 @@ input:not([type='checkbox']), select, textarea {
   width: 100%; min-height: 3rem; padding: .62rem .8rem;
   border-radius: 0; border: 1px solid var(--control-rule); color: var(--ink); background: var(--white);
 }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .main-fields select, .main-fields select::picker(select) { appearance: base-select; }
+  .main-fields select::picker(select) {
+    position-area: block-end span-inline-end;
+    position-try-order: normal;
+    position-try-fallbacks: flip-block;
+    inline-size: anchor-size(inline);
+    max-block-size: 14rem;
+    overflow: auto;
+    margin: .2rem 0;
+    border: 1px solid var(--control-rule);
+    background: var(--white);
+    color: var(--ink);
+  }
+  .main-fields select option { padding: .55rem .8rem; }
+  .main-fields select option:where(:hover, :focus-visible, :checked) { background: var(--soft); }
+}
 input[type='file'] { padding: .5rem; max-width: 100%; }
 input[type='file']::file-selector-button {
   border: 1px solid var(--rule); background: var(--soft); color: var(--ink); padding: .3rem .55rem; margin-right: .6rem; font: inherit; cursor: pointer;
