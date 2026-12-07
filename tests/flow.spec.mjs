@@ -171,6 +171,9 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await curator.getByLabel(/I verified permissions/).check();
     await curator.getByRole('button', { name: 'Approve and publish' }).click();
     await expect(curator.getByText(/Catalog visible/)).toBeVisible();
+    const publication = curator.getByRole('status').filter({ hasText: 'Published' });
+    await expect(publication).toBeVisible();
+    await expect(publication.getByRole('link', { name: 'View artist gallery' })).toHaveAttribute('href', /\/artists\/artist-/);
   } finally {
     await first.close();
     await second.close();

@@ -51,6 +51,7 @@ function ApplicationReview({ item, close, change }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const { profile, works, permissions } = item.draft;
+  const published = item.status === 'published' && item.isPublished;
 
   async function decide(action) {
     setBusy(true);
@@ -134,6 +135,13 @@ function ApplicationReview({ item, close, change }) {
         <button className="button secondary" disabled={busy} type="button" onClick={() => decide('changes')}>Reject and request changes</button>
         {item.isPublished && <button className="text-button remove" disabled={busy} type="button"
           onClick={() => { if (confirm('Take this profile and its artwork offline?')) decide('pause'); }}>Unpublish</button>}
+      </div>
+      <div role="status" className={published ? 'notice' : undefined}>
+        {published && <>
+          <p><strong>Published</strong></p>
+          <p>The artist profile and approved artworks are visible in the catalog.</p>
+          {item.catalogUrl && <a className="quiet-link" href={item.catalogUrl}>View artist gallery</a>}
+        </>}
       </div>
     </div>}
     <details className="details-block">
