@@ -6,11 +6,14 @@ import { IntakeError } from './errors.mjs';
 import { artistMarket, calendarFields, calendarSubmission, sponsorSubmission, denverTime, expired, offsetDate, startsThisWeek } from '../shared/editorial.mjs';
 
 const data = row => ({ ...row, draft: JSON.parse(row.draft), approved: row.approved ? JSON.parse(row.approved) : null });
-const photoUrl = id => id ? '/api/editorial/media/' + id : '';
 const compare = (a,b) => Number(b.priority || 0) - Number(a.priority || 0) || a.startDate.localeCompare(b.startDate) || a.title.localeCompare(b.title);
+function approvedPhoto({ imageAlt, imageCredit }, imageId) {
+  if (!imageId) return { image:'', imageAlt:'' };
+  return { image:'/api/editorial/media/'+imageId, imageAlt:imageAlt || '', ...(imageCredit ? { imageCredit } : {}) };
+}
 function calendarPublic(row, imageId) {
   const out = calendarFields.parse(row);
-  return { ...out, image:photoUrl(imageId), imageAlt:row.imageAlt || '', priority:row.priority || 0 };
+  return { ...out, ...approvedPhoto(row,imageId), priority:row.priority || 0 };
 }
 
 export function createEditorial({ db, config, media, imageResponse, cacheCalendar }) {
@@ -152,11 +155,12 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
           }
           approved = calendarPublic(amended,record.image_id);
         } else {
-          const { organization, issueDate, title, summary, destination, imageAlt } = record.draft;
+          const { organization, issueDate, title, summary, destination } = record.draft;
           if (!config.editorial.sponsorPrice) throw new IntakeError(409, 'Configure the sponsor price before approving ads.');
           if (issueDate <= denverTime().slice(0,10)) throw new IntakeError(422, 'The proposed issue date has passed.');
           if ((choice.summary || summary).length>250) throw new IntakeError(422,'Sponsor copy must be 250 characters or fewer.');
-          approved = { organization,issueDate,title,summary:choice.summary || summary,destination,imageAlt,image:photoUrl(record.image_id) };
+          approved = { organization,issueDate,title,summary:choice.summary || summary,destination,
+            ...approvedPhoto(record.draft,record.image_id) };
           // One reservation per issue and one quote per approved creative revision.
           const slot = await db.prepare('SELECT * FROM editorial_slots WHERE issue_date=?').get(issueDate);
           if (slot && slot.state !== 'released' && slot.state !== 'refunded') {

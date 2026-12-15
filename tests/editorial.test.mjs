@@ -90,6 +90,34 @@ test('a public submission is private until approval and leaves the rolling windo
   assert.equal((await f.get('/api/editorial/media/'+photo)).status,404);
 });
 
+test('calendar photo credits change only when the corresponding image is approved',async t=>{
+  const f=await fixture(t);
+  const cookie=await signIn(f);
+  const item=await submit(f,'calendar',values({imageCredit:'First photographer'}));
+  const entries=async()=> (await (await f.get('/api/editorial/calendar')).json()).entries;
+  assert.deepEqual(await entries(),[]);
+  const first=await f.approve(item.id,{},cookie);
+  const [published]=await entries();
+  assert.equal(published.imageCredit,'First photographer');
+  assert.equal(published.imageRights,undefined);
+  assert.equal(published.contact,undefined);
+  const path='/api/review/editorial/records/'+item.id;
+  const edit=await f.change(path,{revision:first.revision,action:'revise'},cookie);
+  const next=await f.editorial.attach(item.id,(await edit.json()).revision,image,'Updated view','Second photographer',
+    {source:'https://example.com/private-photo'});
+  assert.deepEqual(await entries(),[published]);
+  assert.equal((await f.get('/api/editorial/media/'+next.image_id)).status,404);
+  const updated=await f.approve(item.id,{revision:next.revision},cookie);
+  const [replacement]=await entries();
+  assert.equal(replacement.imageCredit,'Second photographer');
+  assert.equal(replacement.image,'/api/editorial/media/'+next.image_id);
+  assert.equal(replacement.imageSource,undefined);
+  assert.equal((await f.get(published.image)).status,404);
+  assert.equal((await f.change(path,{revision:updated.revision,action:'withdraw'},cookie)).status,200);
+  assert.deepEqual(await entries(),[]);
+  assert.equal((await f.get(replacement.image)).status,404);
+});
+
 test('discovery ranks official rows, deduplicates them, and sends source changes for approval',async t=>{
   const f=await fixture(t);
   const url='https://events.example.com/list';
@@ -116,7 +144,7 @@ test('discovery ranks official rows, deduplicates them, and sends source changes
 test('a contributor can submit an event without a photo and the curator can publish it',async t=>{
   const f=await fixture(t);
   const form=new FormData();
-  const fields=values({organizer:'Example Organizer'});
+  const fields=values({organizer:'Example Organizer',imageCredit:'Unattached credit'});
   for(const [name,value] of Object.entries(fields)) {
     if (!['imageAlt','imageRights'].includes(name)) form.append(name,value);
   }
@@ -134,6 +162,7 @@ test('a contributor can submit an event without a photo and the curator can publ
   assert.equal(feed.entries.length,1);
   assert.equal(feed.entries[0].organizer,undefined);
   assert.equal(feed.entries[0].contact,undefined);
+  assert.equal(feed.entries[0].imageCredit,undefined);
 });
 
 test('event source adapters preserve organizer dates without inventing an ending time',()=>{
@@ -169,9 +198,10 @@ test('weekly approved snapshots use escaped email HTML and return for review if 
   const record=await f.approve(calendar.id,{},cookie);
   const settings={origin:'https://artsouthwest.example',address:'Example mailing address',mailchimp:{send:false},sources:[]};
   const weekly=createNewsletter(f.editorial,settings,async()=>[
-    {slug:'example-maker',name:'Example Maker',city:'Arroyo Seco, NM',bio:'Clay vessels made in Arroyo Seco.'},
+    {slug:'example-maker',name:'Example Maker',city:'Arroyo Seco, NM',bio:'Clay vessels made in Arroyo Seco.',portrait:{id:'photo',credit:'Example Studio'}},
   ]);
   const a=await weekly.prepare(thursday);
+  assert.equal(JSON.parse(a.contents).artist.imageCredit,'Example Studio');
   const html=renderIssue(JSON.parse(a.contents),settings);
   assert.match(html.html,/Clay &amp; &lt;Light&gt;/);
   assert.match(html.html,/\*\|UNSUB\|\*/);
@@ -269,9 +299,12 @@ test('signed Stripe events can reserve and pay one approved ad without recording
   const cookie=await signIn(f);
   const proposal=await submit(f,'sponsor',{organization:'Example Studio',contact:'ads@example.com',issueDate:nextIssue(),
     title:'Sponsored studio visit',summary:'Private previews at the studio.',destination:'https://example.org/',
-    imageAlt:'Studio facade',imageRights:true});
+    imageAlt:'Studio facade',imageRights:true,imageCredit:'Studio photographer'});
   const record=await f.approve(proposal.id,{},cookie);
   assert.equal((await f.get('/api/editorial/media/'+record.image_id)).status,404);
+  const weekly=createNewsletter(f.editorial,{origin:'https://artsouthwest.example',sources:[],mailchimp:{send:false}},async()=>[]);
+  const sponsor=async()=>JSON.parse((await weekly.prepare(record.draft.issueDate)).contents).sponsor;
+  assert.equal(await sponsor(),null);
   const signingSecret='fake-whsec';
   const state=stripePayments(f.editorial,{key:'fake-test-key',webhook:signingSecret},'https://artsouthwest.example',
     async()=>Response.json({id:'cs_test_example',status:'open',url:'https://checkout.stripe.com/test'}));
@@ -288,7 +321,10 @@ test('signed Stripe events can reserve and pay one approved ad without recording
   await state.receive(event,signature);
   assert.equal((await state.status(proposal.id,proposal.token)).state,'paid');
   assert.equal((await f.get('/api/editorial/media/'+record.image_id)).status,200);
-  const weekly=createNewsletter(f.editorial,{origin:'https://artsouthwest.example',sources:[],mailchimp:{send:false}},async()=>[]);
+  const paid=await sponsor();
+  assert.equal(paid.imageCredit,'Studio photographer');
+  assert.equal(paid.contact,undefined);
+  assert.equal(paid.imageRights,undefined);
   await weekly.jobs(new Date(offsetDate(record.draft.issueDate,1)+'T16:00:00Z'));
   assert.equal((await state.status(proposal.id,proposal.token)).state,'refund_review');
 });
