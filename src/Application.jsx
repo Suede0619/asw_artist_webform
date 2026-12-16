@@ -458,7 +458,7 @@ function SubmissionStatus({ application, update }) {
       description: 'Close this submission and remove any published profile and artwork.', button: 'Withdraw submission' },
   ];
   const receipt = application.draft.permissions.publicUse ? SUBMISSION_RECEIPT :
-    'Thank you for sharing your work. We’ll contact you about permission to publish.';
+    'Thank you for sharing your work. We need your permission before we can publish it.';
   return <Panel title={title} intro={submitted ? receipt : undefined}>
     <dl className="summary-list"><dt>Reference</dt><dd>{application.reference}</dd><dt>Status</dt><dd>{submitted ? 'Submitted' : statuses[application.status]}</dd></dl>
     {application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">

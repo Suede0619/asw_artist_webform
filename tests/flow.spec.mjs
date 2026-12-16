@@ -28,6 +28,14 @@ test('desktop invitation and callback make the correct offer and save the reques
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?campaign=taos-artists');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('We’d like to feature your work in our first edition.');
+  const prep = page.getByRole('region', { name: 'What to have ready' });
+  await expect(prep.getByRole('listitem')).toHaveCount(3);
+  await expect(prep).toContainText('Three to five works for sale');
+  await expect(prep).toContainText('Photo credits and permission');
+  await expect(prep).toContainText('1,080 pixels');
+  await expect(prep).toContainText('12 MB');
+  await expect(prep).toContainText('52 megapixels');
+  await expect(page.getByText('It’s free to submit.')).toBeVisible();
   await expect(page.getByText('20% commission on completed artwork sales through the website')).toBeVisible();
   await expect(page.getByRole('banner')).toHaveCount(0);
   await expect(page.getByRole('img', { name: /an open blue door/i })).toHaveAttribute('src', '/adobe-door.jpg');
@@ -190,7 +198,7 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await resumed.getByLabel(/I give ArtSouthwest permission/).check();
     await submit.click();
     await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');
-    await expect(resumed.getByText(/will review it before your profile and artwork appear on ArtSouthwest/)).toBeVisible();
+    await expect(resumed.getByText(/will review it and decide which artists and works to feature/)).toBeVisible();
     await resumed.goto(base + '/?campaign=taos-artists');
     await resumed.getByRole('link', { name: 'Manage my submission' }).click();
     await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');

@@ -9,10 +9,11 @@ export function catalogMarket(city) {
 
 export const POLICY_VERSION = '2026-11-23-v2';
 export const COMMISSION = 20;
-export const SUBMISSION_RECEIPT = 'Thank you for sharing your work. We’ve received your submission. Our team will review it before your profile and artwork appear on ArtSouthwest.';
+export const SUBMISSION_RECEIPT = 'Thank you for sharing your work. We’ve received your submission. Our team will review it and decide which artists and works to feature.';
 export const MIN_EDGE = 1080;
 export const MAX_BYTES = 12 * 1024 * 1024;
 export const MAX_PIXELS = 52_000_000;
+export const PHOTO_GUIDE = `Use JPEG, PNG or WebP. Each photo needs at least ${MIN_EDGE.toLocaleString('en-US')} pixels on its longest side. The limits are ${MAX_BYTES / (1024 * 1024)} MB and ${MAX_PIXELS / 1_000_000} megapixels per photo.`;
 export const MIN_WORKS = 3;
 export const MAX_WORKS = 5;
 export const MAX_WORK_IMAGES = 4;

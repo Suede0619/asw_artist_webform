@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { MAX_BYTES, MIN_EDGE } from '../shared/intake.mjs';
+import { MAX_BYTES, MIN_EDGE, PHOTO_GUIDE } from '../shared/intake.mjs';
 import { uploadImage } from './api.mjs';
 import { Field } from './ui.jsx';
 
@@ -46,7 +46,7 @@ export function PhotoPicker({ id, label, role, applicationId, onAdd, onBusy, dis
     }
   }
   return <div className="upload">
-    <Field id={id} label={label} error={error} hint="Choose a photo at least 1,080 pixels on its longest side. JPEG, PNG or WebP, up to 12 MB.">
+    <Field id={id} label={label} error={error} hint={PHOTO_GUIDE}>
       {(ids) => <input {...ids} ref={input} type="file" accept="image/jpeg,image/png,image/webp"
         disabled={state.busy || disabled} onChange={(event) => {
           const selected = event.target.files?.[0];
