@@ -229,7 +229,7 @@ export function ReviewDesk() {
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState(null);
   const [section, setSection] = useState('submissions');
-  const [metricSource, setMetricSource] = useState('all');
+  const [metricSource, setMetricSource] = useState(document.body.hasAttribute('data-artist-pilot') ? 'artist-pilot' : 'all');
   const [filter, setFilter] = useState('');
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -285,10 +285,15 @@ export function ReviewDesk() {
     ['callback_requests', 'Call requests'], ['callbacks_completed', 'Calls completed'],
   ];
   const search = filter.trim().toLowerCase();
+  const pilotOnly = metricSource === 'artist-pilot' && dashboard.pilotMetrics;
+  const pilotIds = new Set(dashboard.applications.filter(item=>item.campaign==='artist-pilot').map(item=>item.id));
+  const messages = dashboard.notifications.filter(item=>!pilotOnly || pilotIds.has(item.app_id));
   const submissions = dashboard.applications
+    .filter(item => !pilotOnly || pilotIds.has(item.id))
     .map(item => ({ ...item, reference: item.reference || item.id.slice(0, 8).toUpperCase() }))
     .filter(item => [item.reference, item.name, item.email].some(value => value?.toLowerCase().includes(search)));
-  const metrics = metricSource === 'all' ? dashboard.metrics : dashboard.campaignMetrics;
+  const metrics = pilotOnly ? Object.fromEntries(['started','submitted','published','validated_assets'].map(k=>[k,pilotOnly[k]]))
+    : metricSource === 'all' ? dashboard.metrics : dashboard.campaignMetrics;
   return <Panel title="Staff review" narrow={false}>
     <div className="desk-bar">
       <nav aria-label="Review desk sections">
@@ -305,8 +310,9 @@ export function ReviewDesk() {
     <ErrorBox error={error} />
     {!application && section !== 'editorial' && <>
       <p className="field-hint">Storage {dashboard.storage === 'Neon' ? 'Neon Postgres and Object Storage' : 'Local SQLite and media'}</p>
-      <label className="metric-source" htmlFor="metric-source">Metrics source
+      <label className="metric-source" htmlFor="metric-source">{dashboard.pilotMetrics ? 'Review group' : 'Metrics source'}
         <select id="metric-source" value={metricSource} onChange={(event) => setMetricSource(event.target.value)}>
+          {dashboard.pilotMetrics && <option value="artist-pilot">Artist sandbox</option>}
           <option value="all">All sources</option>
           <option value="taos-artists">Taos artist invitation</option>
         </select>
@@ -316,7 +322,7 @@ export function ReviewDesk() {
           .map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{metrics[key]}</dd></div>)}
       </dl>
     </>}
-    {!application && dashboard.notifications.some((item) => item.state === 'failed') &&
+    {!application && messages.some((item) => item.state === 'failed') &&
       <p className="problem" role="status">Email delivery needs attention. Review the failed messages in the email queue.</p>}
     {section === 'submissions' && (application ?
       <ApplicationReview key={application.id} item={application} close={() => setApplication(null)}
@@ -346,16 +352,16 @@ export function ReviewDesk() {
     </div>}
     {section === 'editorial' && <EditorialDesk />}
     {section === 'mail' && <div className="desk-list">
-      <p>The queue retries temporary failures. Review failed messages before retrying.</p>
+      <p>{pilotOnly ? 'The test sender runs on the rehearsal Mac. A sent status means the mail server accepted the message.' : 'The queue retries temporary failures. Review failed messages before retrying.'}</p>
       <button className="text-button left" type="button" onClick={() => refresh().catch(setError)}>Refresh queue</button>
-      {dashboard.notifications.length === 0 && <p>No messages yet.</p>}
-      {dashboard.notifications.map((item) => <article className="desk-row" key={item.id}>
+      {messages.length === 0 && <p>No messages yet.</p>}
+      {messages.map((item) => <article className="desk-row" key={item.id}>
         <div><h3>{({
           resume: 'Private link', receipt: 'Submission receipt', changes: 'Correction request', curator_review: 'Curator review alert',
           publication: 'Publication notice', accepted: 'Artist approval', agreement: 'Seller agreement',
-          ready: 'Payouts ready', delisting: 'Delisting request', delisted: 'Work delisted', sale: 'Sale notice',
+          order_sale: 'Artwork sale', order_receipt: 'Buyer receipt', ready: 'Payouts ready', delisting: 'Delisting request', delisted: 'Work delisted', sale: 'Sale notice',
         })[item.kind] || 'Email'}</h3>
-          <p>{item.state} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} · {dateText(item.created_at)}</p>
+          <p>{pilotOnly && item.app_id && <>{item.app_id.slice(0,8).toUpperCase()} · </>}{item.state} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} · {dateText(item.created_at)}</p>
           {item.last_error && <p>{item.last_error}</p>}</div>
         {item.state === 'failed' && <button className="button secondary" type="button" onClick={() => retry(item.id)}>Retry</button>}
       </article>)}

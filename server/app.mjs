@@ -76,7 +76,8 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     if (config.artistPilot) {
       const account = await db.prepare(`SELECT a.email FROM applications a JOIN artist_accounts u ON u.app_id=a.id
         WHERE a.id=? AND a.campaign='artist-pilot' AND u.verified_at IS NOT NULL`).get(session.app_id);
-      if (!account || !config.pilotEmails.includes(account.email)) throw new IntakeError(401, 'Sign in to your artist account.');
+      if (!account || !config.pilotEmails.includes(account.email) || (db.postgres &&
+        !await db.prepare('SELECT 1 FROM artist_test_invites WHERE email=?').get(account.email))) throw new IntakeError(401, 'Sign in to your artist account.');
     }
     return session.app_id;
   }
@@ -135,7 +136,8 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     if (!config.artistPilot && config.mailEnabled === false) throw new IntakeError(503, 'Email links are unavailable. Return on the browser you used to start your submission.');
     await requireRate(req, 'mail-ip', 30);
     const data = z.object({ email: cleanEmail, mode: z.enum(['start', 'resume']), campaign: z.string().optional() }).parse(req.body);
-    if (config.artistPilot && !config.pilotEmails.includes(data.email)) {
+    if (config.artistPilot && (!config.pilotEmails.includes(data.email) ||
+        (db.postgres && !await db.prepare('SELECT 1 FROM artist_test_invites WHERE email=?').get(data.email)))) {
       return res.status(202).json({ accepted: true });
     }
     if (await rateLimit(db, config.mailKey, 'mail-email', data.email, config.artistPilot ? 12 : 4, HOUR)) {

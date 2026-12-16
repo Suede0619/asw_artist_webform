@@ -464,7 +464,7 @@ export function createIntake(db, config, { payouts } = {}) {
       (SELECT count(*) FROM callbacks WHERE status='completed') AS callbacks_completed,
       (SELECT count(*) FROM assets) AS validated_assets,
       (SELECT count(*) FROM publications) AS published`).get();
-    const campaignMetrics = await db.prepare(`WITH selected_campaign AS (SELECT CAST(? AS TEXT) AS id)
+    const campaignStats = db.prepare(`WITH selected_campaign AS (SELECT CAST(? AS TEXT) AS id)
       SELECT
       (SELECT count(*) FROM landing_sessions WHERE campaign=(SELECT id FROM selected_campaign)) AS visits,
       (SELECT count(*) FROM applications WHERE campaign=(SELECT id FROM selected_campaign)) AS started,
@@ -472,9 +472,10 @@ export function createIntake(db, config, { payouts } = {}) {
       (SELECT count(*) FROM callbacks WHERE campaign=(SELECT id FROM selected_campaign)) AS callback_requests,
       (SELECT count(*) FROM callbacks WHERE campaign=(SELECT id FROM selected_campaign) AND status='completed') AS callbacks_completed,
       (SELECT count(*) FROM assets m JOIN applications a ON a.id=m.app_id WHERE a.campaign=(SELECT id FROM selected_campaign)) AS validated_assets,
-      (SELECT count(*) FROM publications p JOIN applications a ON a.id=p.app_id WHERE a.campaign=(SELECT id FROM selected_campaign)) AS published`)
-      .get('taos-artists');
-    return { applications: applications.map(item => ({ ...item, reference: reference(item.id) })),
+      (SELECT count(*) FROM publications p JOIN applications a ON a.id=p.app_id WHERE a.campaign=(SELECT id FROM selected_campaign)) AS published`);
+    const campaignMetrics = await campaignStats.get('taos-artists');
+    const pilotMetrics = config.artistPilot ? await campaignStats.get('artist-pilot') : undefined;
+    return { pilotMetrics, applications: applications.map(item => ({ ...item, reference: reference(item.id) })),
       callbacks, notifications, metrics, campaignMetrics, storage: db.postgres ? 'Neon' : 'SQLite' };
   }
 
