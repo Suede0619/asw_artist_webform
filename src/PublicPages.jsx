@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { COMMISSION } from '../shared/intake.mjs';
+import { COMMISSION, PHOTO_GUIDE } from '../shared/intake.mjs';
 import { request } from './api.mjs';
 import { campaign, route, Panel, Field, Check, ErrorBox } from './ui.jsx';
 
@@ -19,14 +19,23 @@ export function Landing() {
       <div className="hero-copy">
         <p className="invitation-brand">ArtSouthwest</p>
         <h1 id="invitation-title">We’d like to feature your work in our first edition.</h1>
-        <p>ArtSouthwest pairs a curated online art catalog with an insider’s guide to Taos and Santa Fe. Alongside the artwork, collectors and tourists will discover galleries, studio visits and distinctive places to eat and stay.</p>
-        <p>Select works that best convey the character of your practice. Please provide a short bio and a portrait, along with three to five works available for sale. For each work, include an image, title, brief description, medium, dimensions and price. Our team reviews your submission before publishing your profile and artwork on ArtSouthwest.</p>
-        <p className="offer">ArtSouthwest charges a {COMMISSION}% commission on completed artwork sales through the website.</p>
+        <p>ArtSouthwest pairs a curated art catalog with an insider’s guide to Taos and Santa Fe. Collectors and tourists can discover your work and plan a visit to a gallery or studio.</p>
+        <p>Our team reviews every submission and selects the artists and works for each edition.</p>
+        <p className="offer"><strong>It’s free to submit.</strong> ArtSouthwest charges a {COMMISSION}% commission on completed artwork sales through the website.</p>
         {saved && <p role="status">Your draft is saved. Return in this browser to continue.</p>}
         <div className="actions">
           <a className="button" href={route('/apply')}>{saved ? 'Continue my submission' : 'Start my submission'}</a>
           <a className="quiet-link" href={route('/callback')}>Request a call</a>
         </div>
+        <section className="invitation-prep" aria-labelledby="prep-title">
+          <h2 id="prep-title">What to have ready</h2>
+          <ul>
+            <li><strong>Your profile.</strong> A short bio, a portrait and your city and state. We’ll also ask for your email and phone number, which we keep private.</li>
+            <li><strong>Three to five works for sale.</strong> For each, include a photo, title, description, medium, dimensions and retail price in US dollars. Tell us if a gallery handles the sale.</li>
+            <li><strong>Photo credits and permission.</strong> Credit each photographer, including yourself if you took the photos. Confirm you have permission to share the work and images on ArtSouthwest.</li>
+          </ul>
+          <p>{PHOTO_GUIDE}</p>
+        </section>
       </div>
       <figure className="hero-image">
         <img src="/adobe-door.jpg" width="1536" height="1024" alt="An open blue door reveals an easel inside an adobe studio." fetchPriority="high" />

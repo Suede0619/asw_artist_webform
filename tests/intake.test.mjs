@@ -226,7 +226,7 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   await app.outbox.pump();
   const receipts = app.deliveries.filter((mail) => mail.to === email && mail.subject.includes('received'));
   assert.equal(receipts.length, 1);
-  assert.match(receipts[0].text, /will review it before your profile and artwork appear on ArtSouthwest/);
+  assert.match(receipts[0].text, /will review it and decide which artists and works to feature/);
   assert.deepEqual((await other('/catalog')).content.artists, []);
 
   assert.equal((await staff('/review/login', 'POST', { password: app.config.reviewerPassword })).status, 200);
