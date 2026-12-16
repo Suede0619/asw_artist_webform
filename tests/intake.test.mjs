@@ -437,3 +437,39 @@ test('callback deduplication, queue completion, and safe retry after email deliv
   assert.equal(done.campaignMetrics.started, 0);
   assert.equal(done.notifications[0].state, 'sent');
 });
+
+test('pilot accounts require a verified invitation, preserve legacy mail and isolate the dashboard', async t => {
+  const email = 'artist@example.test';
+  const app = await setup(t, undefined, { MAIL_DISABLED:'1', ARTIST_PILOT_EMAILS:email });
+  const client=app.client();
+  const other=app.client();
+  const db=app.db;
+  const now=Date.now();
+  db.prepare("INSERT INTO outbox(id,event_key,app_id,kind,payload,state,next_at,created_at) VALUES(?,?,NULL,'curator_review',?,'pending',?,?)")
+    .run(randomUUID(),'unrelated','not pilot mail',now,now);
+  assert.equal((await client('/application','POST',{})).status,401);
+  assert.equal((await client('/start','POST',{email:'unlisted@example.test',mode:'start'})).status,202);
+  await app.outbox.pump();
+  assert.equal(app.deliveries.length,0);
+  const token=await app.start(client,email);
+  assert.equal(db.prepare('SELECT verified_at FROM artist_accounts').get().verified_at,null);
+  assert.equal((await client('/application')).status,401);
+  const account=await client('/session/redeem','POST',{token});
+  assert.equal(account.status,200);
+  assert.equal(account.content.artistPilot,true);
+  assert.equal(account.content.emailVerified,true);
+  assert.equal((await other('/session/redeem','POST',{token})).status,410);
+  const headers=artistHeader(account.content);
+  assert.equal((await client('/application/saved-link','POST',{},headers)).status,403);
+  const {draft,revision}=account.content;
+  draft.profile.email='changed@example.test';
+  assert.equal((await client('/application','PUT',{draft,revision},headers)).status,403);
+  assert.equal((await client('/session/logout','POST')).status,204);
+  assert.equal((await client('/application')).status,401);
+  const resume=await app.start(other,email,'resume');
+  assert.equal((await other('/session/redeem','POST',{token:resume})).content.id,account.content.id);
+  assert.equal(db.prepare('SELECT login_count FROM artist_accounts').get().login_count,2);
+  assert.equal(db.prepare("SELECT attempts FROM outbox WHERE event_key='unrelated'").get().attempts,0);
+  assert.equal(app.deliveries.length,2);
+  assert(app.deliveries.every(msg=>msg.subject.startsWith('[ArtSouthwest test]') && msg.to===email));
+});

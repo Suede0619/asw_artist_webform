@@ -55,11 +55,12 @@ export const callbackSchema = z.object({
 export const reportSchema = z.object({
   key: z.uuid(),
   kind: z.enum(['sale', 'correction', 'withdrawal']),
+  salePrice: text(20).optional(),
   workId: blankOrUuid.optional(),
   note: z.string().trim().max(1200).optional(),
 });
 export const reviewerActionSchema = z.object({
-  revision: revisionSchema, action: z.enum(['changes', 'publish', 'pause']),
+  revision: revisionSchema, action: z.enum(['changes', 'publish', 'pause', 'accept']),
   note: z.string().trim().max(1600), clearance: z.boolean().optional(),
 });
 

@@ -14,7 +14,7 @@ export function Layout({ children }) {
     <main id="main" tabIndex="-1">{children}</main>
     <footer className="footer">
       <div className="shell footer-inner">
-        <a className="footer-brand" href="https://artsouthwest.com/">ArtSouthwest</a>
+        <a className="footer-brand" href={document.body.hasAttribute('data-artist-pilot') ? 'https://artsouthwest-mvp1-rehearsal.onrender.com/' : 'https://artsouthwest.com/'}>ArtSouthwest</a>
       </div>
     </footer>
   </>;

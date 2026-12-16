@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { IntakeError } from './errors.mjs';
 import { cookie, digest, HOUR, sameSecret, secret } from './security.mjs';
 import { artistCatalogUrl } from '../shared/intake.mjs';
+import { sandboxClient } from './art-payouts.mjs';
+import { queueSaleNotice } from './mail.mjs';
+export { createArtistPayouts } from './art-payouts.mjs';
 
 const uuid=z.uuid();
 const slug=z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(110);
@@ -22,17 +25,7 @@ export function installArtStripe({ app, router, config, db, member, identity, re
   const settings=config.artStripe;
   if (!settings || config.publicUrl === 'https://artsouthwest.com') return;
   const base=config.publicUrl;
-  async function stripe(path,{fields,idempotency}={}) {
-    const response=await fetcher('https://api.stripe.com/v1/'+path,{
-      method:fields?'POST':'GET',headers:{Authorization:'Bearer '+settings.key,
-        'Stripe-Version':'2026-11-18.endive',
-        ...(fields?{'Content-Type':'application/x-www-form-urlencoded'}:{}),
-        ...(idempotency?{'Idempotency-Key':idempotency}:{})},
-      body:fields&&new URLSearchParams(fields),signal:AbortSignal.timeout(13000),
-    });
-    if (!response.ok) throw new IntakeError(502,'Stripe sandbox could not complete the request. Try again.');
-    return response.json();
-  }
+  const stripe=sandboxClient(settings,fetcher);
   function verifiedUrl(value,hosts) {
     try {
       const url=new URL(value);
@@ -60,6 +53,7 @@ export function installArtStripe({ app, router, config, db, member, identity, re
   });
   router.post('/art-stripe/onboard',member,async (req,res)=>{
     await requireRate(req,'art-sandbox-onboarding',8);
+    if(config.artistPilot) throw new IntakeError(409,'Complete test payouts from your artist dashboard.');
     const visitor=res.locals.visitor;
     const application=visitor.email && await db.prepare(
       'SELECT id FROM applications WHERE LOWER(email)=? AND first_submitted_at IS NOT NULL').get(visitor.email);
@@ -107,7 +101,12 @@ export function installArtStripe({ app, router, config, db, member, identity, re
         await db.prepare("UPDATE art_sandbox_orders SET state='expired',checkout_id=? WHERE id=? AND state='reserved'").run(session.id,row.id);
       }
       if (session.status==='complete' && session.payment_status==='paid' && session.currency==='usd' && session.amount_total===row.amount) {
-        return (await db.prepare("UPDATE art_sandbox_orders SET state='paid',checkout_id=? WHERE id=? AND state='reserved'").run(session.id,row.id)).changes>0;
+        const changed=await db.prepare("UPDATE art_sandbox_orders SET state='paid',checkout_id=? WHERE id=? AND state='reserved'").run(session.id,row.id);
+        if (!changed.changes) return false;
+        if (config.artistPilot) await queueSaleNotice(db,config,{applicationId:row.application_id,orderId:row.id,workId:row.work_id,
+          title:row.title,amount:row.amount,fee:row.fee,artist:row.amount-row.fee,
+          buyerEmail:session.customer_details?.email||session.customer_email},Date.now());
+        return true;
       }
     });
     if (sold) await onInventoryChange?.();
@@ -145,10 +144,15 @@ export function installArtStripe({ app, router, config, db, member, identity, re
     const offer=await listing(artist,work);
     if (!offer) return res.json({state:'unavailable'});
     const owner=await buyer(req,res);
-    const hold=await activeOrder.get(offer.record.app_id,work);
+    let hold=await activeOrder.get(offer.record.app_id,work);
+    if (hold?.state==='reserved' && hold.checkout_id && hold.created_at+HOUR<Date.now()) {
+      await reconcile(await stripe('checkout/sessions/'+hold.checkout_id));
+      hold=await activeOrder.get(offer.record.app_id,work);
+    }
     if (hold?.state==='paid') return res.json({state:'sold'});
     if (offer.record.visitor_id===owner.user?.id || !await sellerReady(offer.record)) return res.json({state:'unavailable'});
     if (owns(owner,hold)) return res.json({state:'resume',amount:hold.amount});
+    if (hold) return res.json({state:'reserved'});
     res.json({state:'ready',amount:offer.item.price.amountMinor});
   });
 
@@ -161,7 +165,21 @@ export function installArtStripe({ app, router, config, db, member, identity, re
       await reconcile(await stripe('checkout/sessions/'+order.checkout_id));
       order=await orderById(order.id);
     }
-    res.json({state:order.state,reference:order.id.slice(0,8).toUpperCase(),amount:order.amount,workId:order.work_id});
+    res.json({state:order.state,reference:order.id.slice(0,8).toUpperCase(),amount:order.amount,workId:order.work_id,
+      title:order.title,currency:'usd'});
+  });
+
+  router.post('/art-stripe/release/:id',async (req,res)=>{
+    await requireRate(req,'art-sandbox-release',12);
+    const owner=await buyer(req,res);
+    const order=await orderById(uuid.parse(req.params.id));
+    if (!owner.id||!owns(owner,order)) throw new IntakeError(404,'We couldn’t find this order on this device.');
+    if(order.state==='reserved' && order.checkout_id) {
+      const checkout='checkout/sessions/'+order.checkout_id;
+      const session=await stripe(checkout);
+      await reconcile(session.status==='open'?await stripe(checkout+'/expire',{fields:{}}):session);
+    }
+    res.json({state:(await orderById(order.id)).state});
   });
 
   router.post('/art-stripe/checkout',async (req,res)=>{

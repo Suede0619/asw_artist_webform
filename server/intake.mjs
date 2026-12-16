@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import {
   checkDraft, cleanEmail, emptyDraft, trustedLink, cents, POLICY_VERSION, campaignId, normalPhone, catalogMarket, artistCatalogUrl,
 } from '../shared/intake.mjs';
+import { isPilot, checkIdentity, createSellerService } from './seller.mjs';
 import { IntakeError } from './errors.mjs';
-import { draftLinkRecipient, queueDraftLink, queuePublicationNotice, queueReceipt, queueReviewNotification } from './mail.mjs';
+import { draftLinkRecipient, queueDraftLink, queuePublicationNotice, queueReceipt, queueReviewNotification, queueSellerNotice } from './mail.mjs';
 import { DAY, HOUR, digest, rateLimit, secret } from './security.mjs';
 
 export const editable = (status) => ['draft', 'changes_requested'].includes(status);
@@ -79,11 +80,13 @@ async function replacePublication(db, app, projection, now) {
   }
 }
 
-export function createIntake(db, config) {
+export function createIntake(db, config, { payouts } = {}) {
   const findApp = db.prepare('SELECT * FROM applications WHERE id=?');
   const findEmail = db.prepare('SELECT * FROM applications WHERE lower(email)=lower(?)');
   const assets = db.prepare('SELECT id,role,width,height,bytes FROM assets WHERE app_id=? ORDER BY created_at');
   const publication = db.prepare('SELECT * FROM publications WHERE app_id=?');
+
+  const sellers = createSellerService({ db, config, get, view, publication, replacePublication, publish, activity, versionRecord, payouts });
 
   async function get(id) {
     const app = await findApp.get(id);
@@ -96,14 +99,16 @@ export function createIntake(db, config) {
     const draft = JSON.parse(app.draft);
     const profile = live && JSON.parse(live.data);
     const catalogUrl = profile && artistCatalogUrl(config.catalogOrigin,profile);
+    const pilot = isPilot(config,app);
     return {
       id: app.id, reference: reference(app.id), email: draft.profile.email, status: app.status, revision: app.revision,
-      draft, canEmailLink: config.mailEnabled !== false, reviewNote: app.review_note, policyVersion: app.policy_version,
+      ...(pilot ? { artistPilot: true, seller: await sellers.summary(app) } : {}),
+      draft, canEmailLink: pilot || config.mailEnabled !== false, reviewNote: app.review_note, policyVersion: app.policy_version,
       updatedAt: app.updated_at, submittedAt: app.submitted_at, assets: (await assets.all(app.id)).map(assetView),
       isPublished: Boolean(live),
       catalogUrl,
       emailVerified: Boolean(app.email),
-      payoutSetupUrl: catalogUrl && app.email && config.artStripe ? new URL('/saved',config.catalogOrigin).href : null,
+      payoutSetupUrl: !pilot && catalogUrl && app.email && config.artStripe ? new URL('/saved',config.catalogOrigin).href : null,
       publishedWorks: profile ? profile.works.map(({ id, title }) => ({ id, title, catalogUrl:catalogUrl+'/'+id })) : [],
     };
   }
@@ -136,7 +141,12 @@ export function createIntake(db, config) {
     return db.transaction(async () => {
       const now = Date.now();
       let app = await findEmail.get(email);
-      if (!app && create) app = await insertDraft(email, campaign, now);
+      if (config.artistPilot && (campaign !== 'artist-pilot' || !config.pilotEmails.includes(email) ||
+          (app && !isPilot(config, app)))) return;
+      if (!app && create) {
+        app = await insertDraft(email, campaign, now);
+        if (config.artistPilot) await db.prepare('INSERT INTO artist_accounts(app_id,created_at) VALUES(?,?)').run(app.id,now);
+      }
       if (app) await queueDraftLink(db, config, app, now);
     });
   }
@@ -161,6 +171,14 @@ export function createIntake(db, config) {
       const link = await db.prepare('SELECT * FROM resume_links WHERE hash=? AND used_at IS NULL AND expires_at>?').get(tokenHash, now);
       if (!link) throw new IntakeError(410, 'This link has expired or has already been opened. Request a new link.');
       let app = await get(link.app_id);
+      if (config.artistPilot || app.campaign === 'artist-pilot') {
+        if (!isPilot(config,app) || !config.pilotEmails.includes(app.email) || link.recipient !== app.email) {
+          throw new IntakeError(410, 'Request a new private link for this artist account.');
+        }
+        const result = await db.prepare(`UPDATE artist_accounts SET verified_at=COALESCE(verified_at,?),
+          last_login_at=?,login_count=login_count+1 WHERE app_id=?`).run(now,now,app.id);
+        if (!result.changes) throw new IntakeError(410, 'This artist account is unavailable.');
+      }
       if (link.recipient) {
         if (draftLinkRecipient(app) !== link.recipient) throw new IntakeError(410, 'Your contact details changed. Request a new link from your submission.');
         if (!app.email && !(await findEmail.get(link.recipient))) {
@@ -203,6 +221,7 @@ export function createIntake(db, config) {
       if (!editable(app.status)) throw new IntakeError(409, 'This submission is under review. You can send a correction from its status page.');
       const previous = JSON.parse(app.draft);
       draft.profile.email ??= previous.profile.email ?? app.email ?? '';
+      checkIdentity(config, app, draft);
       const document = JSON.stringify(draft);
       if (document === app.draft) return { revision: app.revision, updatedAt: app.updated_at };
       blockedIfStale(app, revision);
@@ -220,7 +239,9 @@ export function createIntake(db, config) {
       if (!editable(app.status)) throw new IntakeError(409, 'This submission has been withdrawn.');
       blockedIfStale(app, revision);
       const draft = JSON.parse(app.draft);
+      checkIdentity(config, app, draft);
       checkComplete(draft);
+      if (isPilot(config, app)) await sellers.checkInventory(app, draft);
       await checkAssets(db, id, draft);
       const now = Date.now();
       await db.prepare(`UPDATE applications SET status='submitted', revision=revision+1, updated_at=?, submitted_at=?,
@@ -229,7 +250,7 @@ export function createIntake(db, config) {
       const updated = await get(id);
       await versionRecord(db, updated, 'submitted', now);
       await activity(db, 'application', id, 'artist', 'submitted', '', now);
-      if (config.mailEnabled !== false) await queueReceipt(db, config, updated, now);
+      if (isPilot(config, app) || config.mailEnabled !== false) await queueReceipt(db, config, updated, now);
       await queueReviewNotification(db, config, updated, now);
       return view(updated);
     });
@@ -243,6 +264,12 @@ export function createIntake(db, config) {
       blockedIfStale(app, revision);
       const now = Date.now();
       const draft = { ...JSON.parse(app.draft), step: 'profile' };
+      if (isPilot(config, app)) {
+        const { orders, directSales, delistings } = await sellers.summary(app);
+        const closed = new Set([...orders.filter(o => o.state === 'paid'), ...directSales, ...delistings.filter(d => d.removed_at)].map(w => w.work_id));
+        draft.works = draft.works.filter(work => !closed.has(work.id));
+        await sellers.supersede(id, now);
+      }
       await db.prepare(`UPDATE applications SET status='changes_requested', draft=?, revision=revision+1,
         updated_at=?, review_note='' WHERE id=?`).run(JSON.stringify(draft), now, id);
       await activity(db, 'application', id, 'artist', 'revision_started', '', now);
@@ -250,7 +277,7 @@ export function createIntake(db, config) {
     });
   }
 
-  function report(id, { key, kind, workId, note = '' }) {
+  function report(id, { key, kind, workId, salePrice, note = '' }) {
     return db.transaction(async () => {
       const app = await get(id);
       if (await db.prepare('SELECT 1 FROM reports WHERE app_id=? AND request_key=?').get(id, key)) return view(app);
@@ -268,6 +295,7 @@ export function createIntake(db, config) {
         if (config.artStripe && await db.prepare("SELECT 1 FROM art_sandbox_orders WHERE application_id=? AND work_id=? AND state IN ('reserved','paid')").get(id,workId)) {
           throw new IntakeError(409,'This artwork has an active or completed sandbox order. Review it with the ArtSouthwest team.');
         }
+        if (isPilot(config,app)) await sellers.recordSale(app,workId,salePrice,live,now);
         if (work) work.availability = 'sold';
       }
       await db.prepare('INSERT INTO reports(app_id,request_key,kind,work_id,note,created_at) VALUES(?,?,?,?,?,?)')
@@ -275,6 +303,7 @@ export function createIntake(db, config) {
       let status = app.status;
       if (kind === 'withdrawal') {
         status = 'withdrawn';
+        if (isPilot(config,app)) await sellers.supersede(id, now);
         await db.prepare('DELETE FROM publications WHERE app_id=?').run(id);
       }
       await db.prepare('UPDATE applications SET status=?,revision=revision+1,draft=?,updated_at=? WHERE id=?')
@@ -286,10 +315,36 @@ export function createIntake(db, config) {
         projection.updatedAt = new Date(now).toISOString();
         await replacePublication(db, updated, projection, now);
       }
+      if (kind === 'sale' && isPilot(config,app)) await queueSellerNotice(db,config,updated,now,'sale');
       await versionRecord(db, updated, kind, now);
       await activity(db, 'application', id, 'artist', kind, (kind === 'sale' ? workId + ' ' : '') + note, now);
       return view(updated);
     });
+  }
+
+  async function validatePublication(app) {
+    const draft = JSON.parse(app.draft);
+    checkIdentity(config, app, draft);
+    checkComplete(draft, { publishing: true, policyVersion: app.policy_version });
+    if (!catalogMarket(draft.profile.city)) {
+      throw new IntakeError(422, 'Choose a Taos or Santa Fe area location before publishing.');
+    }
+    await checkAssets(db, app.id, draft);
+    return draft;
+  }
+
+  async function publish(app, live, now) {
+    await validatePublication(app);
+    await db.prepare("UPDATE applications SET status='published',revision=revision+1,updated_at=?,review_note='' WHERE id=?")
+      .run(now, app.id);
+    const updated = await get(app.id);
+    const profile = publicProjection(updated, now, live?.slug || 'artist-' + app.id);
+    await replacePublication(db, updated, profile, now);
+    await versionRecord(db, updated, 'published', now);
+    if (isPilot(config, app) || (!live && config.mailEnabled !== false)) {
+      await queuePublicationNotice(db,config,updated,profile,now);
+    }
+    return updated;
   }
 
   function review(id, { revision, action, note, clearance }) {
@@ -301,30 +356,20 @@ export function createIntake(db, config) {
         throw new IntakeError(409, 'This submission is unavailable for editorial review.');
       }
       const now = Date.now();
-      if (action === 'publish') {
+      const pilot = isPilot(config, app);
+      if (action === 'publish' || action === 'accept') {
+        if (pilot !== (action === 'accept')) throw new IntakeError(409, 'Review the artist agreement and payout steps before publishing.');
         if (app.status === 'changes_requested') throw new IntakeError(409, 'Wait for the artist to send the updated submission.');
-        if (!clearance || !note) throw new IntakeError(422, 'Confirm clearance and record the evidence before publishing.');
-        const draft=JSON.parse(app.draft);
-        checkComplete(draft, { publishing: true, policyVersion: app.policy_version });
-        if (!catalogMarket(draft.profile.city)) {
-          throw new IntakeError(422, 'Choose a Taos or Santa Fe area location before publishing.');
-        }
-        await checkAssets(db, id, draft);
-        await db.prepare("UPDATE applications SET status='published',revision=revision+1,updated_at=?,review_note='' WHERE id=?")
-          .run(now, id);
-        const updated = await get(id);
-        const profile=publicProjection(updated, now, live?.slug || 'artist-' + id);
-        await replacePublication(db, updated, profile, now);
-        await versionRecord(db, updated, 'published', now);
-        if (!live && config.mailEnabled !== false) {
-          await queuePublicationNotice(db,config,updated,profile,now);
-        }
+        if (!clearance || !note) throw new IntakeError(422, 'Confirm clearance and record the evidence before approval.');
+        if (pilot) await sellers.accept(app, await validatePublication(app), now);
+        else await publish(app, live, now);
       }
+      if (pilot && ['changes', 'pause'].includes(action)) await sellers.supersede(id, now);
       if (action === 'changes') {
         if (!note) throw new IntakeError(422, 'Write the changes you want the artist to make.');
         await db.prepare("UPDATE applications SET status='changes_requested',revision=revision+1,updated_at=?,review_note=? WHERE id=?")
           .run(now, note, id);
-        if (config.mailEnabled !== false && app.email) await queueDraftLink(db, config, app, now, note);
+        if ((pilot || config.mailEnabled !== false) && app.email) await queueDraftLink(db, config, app, now, note);
       }
       if (action === 'pause') {
         if (!live || !note) throw new IntakeError(422, 'Record why this profile needs to come down.');
@@ -365,12 +410,30 @@ export function createIntake(db, config) {
     });
   }
 
+  async function previewArtists() {
+    if (!config.artistPilot) return [];
+    const rows = await db.prepare(`SELECT a.id,a.updated_at,a.draft,p.data AS published,a.status
+      FROM applications a LEFT JOIN publications p ON a.id=p.app_id
+      WHERE a.campaign='artist-pilot' AND a.status IN ('submitted','published') ORDER BY a.updated_at DESC`).all();
+    const paid = config.artStripe ? await db.prepare(`SELECT application_id,work_id FROM art_sandbox_orders o
+      JOIN applications a ON a.id=o.application_id WHERE a.campaign='artist-pilot' AND o.state='paid'`).all() : [];
+    const sold = new Set(paid.map(row => row.application_id + '/' + row.work_id));
+    return rows.map(row => {
+      const profile = row.status === 'published' && row.published ? JSON.parse(row.published)
+        : publicProjection(row, row.updated_at, 'artist-' + row.id);
+      profile.works = profile.works.filter(work => !sold.has(row.id + '/' + work.id));
+      return { id: row.id, profile };
+    });
+  }
+
   async function detail(id) {
+    const app = await get(id);
     const sandboxOrders=config.artStripe ? await db.prepare(`SELECT id,title,state,amount,fee,created_at FROM art_sandbox_orders
       WHERE application_id=? ORDER BY created_at DESC LIMIT 50`).all(id) : null;
     return {
-      ...await view(await get(id)),
+      ...await view(app),
       sandboxOrders,
+      preview: Boolean(isPilot(config, app) && config.previewCatalog?.renderer),
       history: await db.prepare(`SELECT actor,action,note,created_at FROM audit
         WHERE subject_kind='application' AND subject_id=? ORDER BY id DESC LIMIT 100`).all(id),
       reports: await db.prepare('SELECT kind,work_id,created_at,note FROM reports WHERE app_id=? ORDER BY created_at DESC').all(id),
@@ -381,7 +444,10 @@ export function createIntake(db, config) {
     const email = db.postgres ? "draft::jsonb #>> '{profile,email}'" : "json_extract(draft,'$.profile.email')";
     const name = db.postgres ? "draft::jsonb #>> '{profile,name}'" : "json_extract(draft,'$.profile.name')";
     const workCount = db.postgres ? "jsonb_array_length(draft::jsonb->'works')" : "json_array_length(draft,'$.works')";
-    const applications = await db.prepare(`SELECT id,COALESCE(${email},email,'') AS email,status,updated_at,submitted_at,
+    const approvals = config.artistPilot ? `campaign,
+      (SELECT accepted_at FROM artist_approvals a WHERE a.app_id=applications.id AND a.superseded_at IS NULL) AS accepted_at,
+      (SELECT agreed_at FROM artist_approvals a WHERE a.app_id=applications.id AND a.superseded_at IS NULL) AS agreed_at,` : '';
+    const applications = await db.prepare(`SELECT id,${approvals}COALESCE(${email},email,'') AS email,status,updated_at,submitted_at,
       COALESCE(NULLIF(${name},''),'Untitled submission') AS name,
       ${workCount} AS work_count,
       EXISTS(SELECT 1 FROM publications p WHERE p.app_id=applications.id) AS published
@@ -413,5 +479,6 @@ export function createIntake(db, config) {
   }
 
   return { get, view, createDraft, start, sendLink, redeem, transferSession, issueSavedLink, save, submit,
-    beginRevision, report, review, detail, overview, callback, updateCallback };
+    beginRevision, report, review, detail, overview, callback, updateCallback, previewArtists,
+    seller: sellers.seller, expireDelistings: sellers.expireDelistings };
 }

@@ -1,7 +1,8 @@
+import { sellerStatus } from './SellerDashboard.jsx';
 import { EditorialDesk } from './EditorialDesk.jsx';
 import React, { useEffect, useState } from 'react';
 import { request } from './api.mjs';
-import { Check, dateText, ErrorBox, Field, Panel, statuses, TextArea } from './ui.jsx';
+import { Check, dateText, ErrorBox, Field, Panel, TextArea } from './ui.jsx';
 
 function Login({ onLogin }) {
   const [password, setPassword] = useState('');
@@ -51,6 +52,7 @@ function ApplicationReview({ item, close, change }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const { profile, works, permissions } = item.draft;
+  const pilot = item.artistPilot;
   const published = item.status === 'published' && item.isPublished;
 
   async function decide(action) {
@@ -71,8 +73,13 @@ function ApplicationReview({ item, close, change }) {
     <button type="button" className="text-button left" onClick={close}>Back to submissions</button>
     <div className="review-block">
       <h2>{profile.name || 'Untitled submission'}</h2>
-      <p>{statuses[item.status]} · {item.reference}{item.isPublished ? ' · Catalog visible' : ''}</p>
+      <p>{sellerStatus(item)} · {item.reference}{item.isPublished ? ' · Catalog visible' : ''}</p>
       {item.catalogUrl && <a className="quiet-link" href={item.catalogUrl}>Open public artist gallery</a>}
+      {item.preview && ['submitted','published'].includes(item.status) && <div className="actions">
+        <a href={'/api/review/preview/' + item.id + '/profile'} target="_blank" rel="noreferrer">Preview artist page</a>
+        <a href={'/api/review/preview/' + item.id + '/art'} target="_blank" rel="noreferrer">Preview artwork grid</a>
+        <a href={'/api/review/preview/' + item.id + '/artists'} target="_blank" rel="noreferrer">Preview artist grid</a>
+      </div>}
       <dl className="summary-list">
         <dt>Private email</dt><dd>{item.email}</dd>
         <dt>Private phone</dt><dd>{profile.phone || '—'}</dd>
@@ -85,6 +92,17 @@ function ApplicationReview({ item, close, change }) {
       <p className="narrative">{profile.bio}</p>
       {profile.portrait && <PrivatePhotos images={[profile.portrait]} />}
     </div>
+    {pilot && <section className="review-block stack compact">
+      <h3>Sandbox seller setup</h3>
+      <dl className="summary-list">
+        <dt>Approved</dt><dd>{dateText(item.seller.acceptedAt)}</dd>
+        <dt>Agreement</dt><dd>{item.seller.agreedAt ? dateText(item.seller.agreedAt) + ' · ' + item.seller.agreement.version : 'Pending'}</dd>
+        <dt>Stripe payouts ready</dt><dd>{dateText(item.seller.readyAt)}</dd>
+      </dl>
+      {item.seller.agreement && <ul>{item.seller.agreement.works.map(w => <li key={w.id}>{w.title} · Agreement accepted · ${(w.amount / 100).toFixed(2)}</li>)}</ul>}
+      {item.seller.delistings.map(d => <p key={d.work_id}>{d.title} · {d.removed_at ? 'Removed ' + dateText(d.removed_at) : 'Delisting due ' + dateText(d.due_at)}</p>)}
+      {item.seller.directSales.map(s => <p key={s.work_id}>{s.title} · Off-site sale ${(s.amount / 100).toFixed(2)} · ${(s.fee / 100).toFixed(2)} commission for manual reconciliation</p>)}
+    </section>}
     <div className="review-block">
       <h3>Permissions</h3>
       <dl className="summary-list">
@@ -109,6 +127,8 @@ function ApplicationReview({ item, close, change }) {
         <dt>Restrictions</dt><dd>{work.restrictions || 'None supplied'}</dd>
       </dl>
       <PrivatePhotos images={work.images} />
+      {item.preview && ['submitted','published'].includes(item.status) && work.availability === 'available' &&
+        <a href={'/api/review/preview/' + item.id + '/work/' + work.id} target="_blank" rel="noreferrer">Preview artwork page</a>}
     </article>)}
     {item.sandboxOrders?.length>0 && <div className="review-block">
       <h3>Stripe sandbox orders</h3>
@@ -124,6 +144,10 @@ function ApplicationReview({ item, close, change }) {
     </div>}
     {!['draft', 'withdrawn'].includes(item.status) && <div className="review-block stack">
       <h3>Editorial decision</h3>
+      {pilot && item.status === 'submitted' && <p className="notice" role="status">
+        {item.seller.acceptedAt ? 'Approved. The artist must finish the seller agreement and Stripe setup before publication.' :
+          'Approve this artist to invite them to complete seller setup. The approved version will publish when the artist accepts the agreement and Stripe confirms payouts are ready.'}
+      </p>}
       <TextArea id="decision-note" label="Decision note" rows={3} value={note} maxLength={1600}
         hint="For publication, record the clearance and availability evidence. A correction note goes to the artist."
         onChange={(event) => setNote(event.target.value)} />
@@ -131,7 +155,9 @@ function ApplicationReview({ item, close, change }) {
         checked={clearance} change={setClearance} />
       <ErrorBox error={error} />
       <div className="actions">
-        {item.status !== 'changes_requested' && <button className="button" disabled={busy}
+        {pilot && item.status === 'submitted' && !item.seller.acceptedAt &&
+          <button type="button" className="button" disabled={busy} onClick={() => decide('accept')}>Approve artist</button>}
+        {!pilot && item.status !== 'changes_requested' && <button className="button" disabled={busy}
           type="button" onClick={() => decide('publish')}>{item.isPublished ? 'Publish current version' : 'Approve and publish'}</button>}
         <button className="button secondary" disabled={busy} type="button" onClick={() => decide('changes')}>Reject and request changes</button>
         {item.isPublished && <button className="text-button remove" disabled={busy} type="button"
@@ -272,7 +298,7 @@ export function ReviewDesk() {
             onClick={() => { setSection(key); setApplication(null); setError(null); }}>{label}</button>)}
       </nav>
       <div className="actions">
-        <button className="text-button" type="button" onClick={() => refresh().catch(setError)}>Refresh</button>
+        <button className="text-button" type="button" onClick={() => { refresh().catch(setError); if (application) open(application.id); }}>Refresh</button>
         <button className="text-button" type="button" onClick={logout}>Sign out</button>
       </div>
     </div>
@@ -308,8 +334,8 @@ export function ReviewDesk() {
           value={filter} onChange={event => setFilter(event.target.value)} />
         {submissions.length === 0 && <p>{search ? 'No matching submissions.' : 'No artist submissions yet.'}</p>}
         {submissions.map((item) => <article key={item.id} className="desk-row">
-          <div><h3>{item.name}</h3><p>{item.email} · {item.work_count} works · {statuses[item.status]}</p>
-            <p className="field-hint">{item.reference} · Last updated {dateText(item.updated_at)}</p></div>
+          <div><h3>{item.name}</h3><p>{item.email} · {item.work_count} works · {sellerStatus(item)}</p>
+            <p className="field-hint">{item.campaign === 'artist-pilot' && <strong>Sandbox · </strong>}{item.reference} · Last updated {dateText(item.updated_at)}</p></div>
           <button className="button secondary" type="button" onClick={() => open(item.id)} disabled={loading}
             aria-label={'Open ' + item.name}>Open</button>
         </article>)}
@@ -326,7 +352,8 @@ export function ReviewDesk() {
       {dashboard.notifications.map((item) => <article className="desk-row" key={item.id}>
         <div><h3>{({
           resume: 'Private link', receipt: 'Submission receipt', changes: 'Correction request', curator_review: 'Curator review alert',
-          publication: 'Publication notice',
+          publication: 'Publication notice', accepted: 'Artist approval', agreement: 'Seller agreement',
+          ready: 'Payouts ready', delisting: 'Delisting request', delisted: 'Work delisted', sale: 'Sale notice',
         })[item.kind] || 'Email'}</h3>
           <p>{item.state} · {item.attempts} attempt{item.attempts === 1 ? '' : 's'} · {dateText(item.created_at)}</p>
           {item.last_error && <p>{item.last_error}</p>}</div>

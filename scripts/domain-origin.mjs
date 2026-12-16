@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
+import { createStore } from '../server/store.mjs';
 import { createApp } from '../server/app.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { cookie } from '../server/security.mjs';
@@ -24,6 +25,17 @@ const env = {
   DATA_DIR: dataDir,
   REVIEWER_PASSWORD: process.env.REVIEWER_PASSWORD || readFileSync(resolve(dataDir, 'reviewer-password'), 'utf8').trim(),
 };
+// Test addresses belong in the isolated rehearsal database, never in the catalog or the client.
+if (artistUrl==='https://mvp1-artist.artsouthwest.com' && catalogUrl==='https://artsouthwest-mvp1-rehearsal.onrender.com' &&
+    env.DATABASE_URL && env.MAIL_DISABLED==='1') {
+  const pilotDb=createStore({databaseUrl:env.DATABASE_URL});
+  try {
+    if (await pilotDb.prepare('SELECT version FROM asw_schema_migrations WHERE version=8').get()) {
+      const invitations=await pilotDb.prepare('SELECT email FROM artist_test_invites ORDER BY created_at,email').all();
+      env.ARTIST_PILOT_EMAILS=invitations.map(row=>row.email).join(',');
+    }
+  } finally { await pilotDb.close(); }
+}
 const config = loadConfig(env);
 if (!config.databaseUrl) throw new Error('The production origin requires Neon and Object Storage.');
 if (!config.catalogDir) throw new Error('Build and configure CATALOG_DIR.');
@@ -46,7 +58,8 @@ const mailEnabled = config.mailEnabled && Boolean(config.smtpUrl);
 const artist = createApp(atOrigin(artistUrl, {
   catalogDir: null, mailEnabled, reviewerPassword: '', reviewerTeamAccess: '',
 }), publicationCallbacks);
-const curator = createApp(atOrigin(curatorUrl, { catalogDir: null, mailEnabled }), {
+const curator = createApp(atOrigin(curatorUrl, { catalogDir: null, mailEnabled,
+  previewCatalog: config.artistPilot ? {renderer,publicCatalogDir} : null }), {
   ...publicationCallbacks, onEditorialChange: () => catalog.editorial?.invalidateCalendar(),
 });
 const catalog = createApp(atOrigin(catalogUrl, { mailEnabled: false, reviewerPassword: '', reviewerTeamAccess: '' }), {
@@ -56,7 +69,7 @@ publications = createPublicationFeed(catalog.db,{sandbox:Boolean(config.artStrip
 const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
-const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
+const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|seller|report|assets(?:\/[^/]+)?))?)\/?$/;
 const catalogApi = /^\/api\/(?:health|catalog(?:\/media\/[^/]+)?|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
 const reviewApi = /^\/api\/review(?:\/.*)?$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
@@ -112,7 +125,7 @@ catalogSite.use(async (req, res, next) => {
   if (!oldCampaign && !legacyArtistPages.has(path)) return next();
   const oldCookie = cookie(req, 'asw_artist');
   if (req.method === 'GET' && oldCookie && ['/apply','/start'].includes(path)) {
-    const transfer = await catalog.intake.transferSession(oldCookie);
+    const transfer = !config.artistPilot && await catalog.intake.transferSession(oldCookie);
     if (transfer) return res.redirect(302, artistUrl + '/resume#' + transfer);
   }
   const target = new URL(path, artistUrl);
@@ -180,6 +193,12 @@ try {
   if (config.artStripe && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=5').get())) {
     throw new Error('Run the artwork checkout migration before enabling Stripe sandbox.');
   }
+  if (config.artistPilot) {
+    if (!config.artStripe || !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=7').get())) {
+      throw new Error('Complete the rehearsal migrations and configure Stripe test mode before enabling artist accounts.');
+    }
+    await artist.intake.expireDelistings();
+  }
   await publications.refresh();
   await catalog.editorial?.calendar();
 } catch (error) {
@@ -202,6 +221,11 @@ server.listen(config.port, host, () => {
   console.log('ArtSouthwest catalog, artist submissions, and the curator desk are ready on private port ' + config.port + '.');
   console.log('Storage: Neon Postgres and private Object Storage.');
 });
+const delistingTimer = config.artistPilot ? setInterval(async () => {
+  try { if (await artist.intake.expireDelistings()) await publications.invalidate(); }
+  catch { console.error('Unable to process scheduled artwork removals.'); }
+}, 600_000) : null;
+delistingTimer?.unref();
 const queue = mailEnabled ? setInterval(() => {
   artist.outbox.pump().catch(() => console.error('The transactional email queue needs attention.'));
 }, 2000) : null;
@@ -216,6 +240,7 @@ const editorialQueue = config.editorial?.jobs ? setInterval(() => {
 editorialQueue?.unref();
 
 function stop() {
+  if (delistingTimer) clearInterval(delistingTimer);
   if (queue) clearInterval(queue);
   if (editorialQueue) clearInterval(editorialQueue);
   server.close(async () => {

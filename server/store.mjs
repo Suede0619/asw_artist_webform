@@ -14,6 +14,11 @@ export function createStore(config) {
   if (sqlite && config.artStripe) {
     sqlite.exec(readFileSync(new URL('./schema/005-art-stripe-sandbox.sql',import.meta.url),'utf8'));
   }
+  if (sqlite && config.artistPilot) {
+    for (const file of ['006-artist-pilot.sql','007-artist-accounts.sql','008-artist-test-invites.sql']) {
+      sqlite.exec(readFileSync(new URL('./schema/'+file,import.meta.url),'utf8'));
+    }
+  }
   const pool = postgres ? new pg.Pool({
     connectionString: verifiedPostgresUrl(config.databaseUrl),
     max: 5,

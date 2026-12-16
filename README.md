@@ -86,3 +86,13 @@ npm run test:browser
 The API tests start a loopback server and use fictional records and a simulated mailer. They verify the 1,080-pixel threshold, resume links, stale edits, media access, duplicate callbacks and receipts, editorial publication, sold and withdrawn records, mail retry, backup and restore, and retention. Browser tests use local Chrome and a private test email spool. They cover desktop callback handling and an iPhone-sized submission and resume. If using Playwright’s bundled Chromium, install it and set `PLAYWRIGHT_USE_BUNDLED=1` for the browser test. Browser tests require the prior build.
 
 The Adobe Door photograph depicts a fictional studio.
+
+## Artist account rehearsal
+
+The rehearsal uses the separate artist, curator and catalog hosts. The invitation list lives in the staging database. Keep personal email addresses out of source control. To exercise the same flow locally, set `ARTIST_PILOT_EMAILS` to comma-separated fictional addresses and use the development mail folder. The first address receives the curator alerts. Every message is marked as a test.
+
+1. Run the tests using Node 22 or later. Run `npm run build`, `npm test` and `npm run test:browser`. Verify the catalog pinned in `catalog-release.txt` with `npm run build:catalog`.
+2. For hosted rehearsal only, run `npm run migrate:postgres` against the isolated direct connection with the pilot setting enabled. Migrations 6–8 store approvals, agreements, delisting requests, sales, artist accounts and the test invitation list. Populate the list privately. The artist host reads it at startup. Production keeps the previous flow. Use test Stripe credentials only and keep the general mail queue disabled. Run a separate, recipient-restricted test outbox worker scoped to the rehearsal campaign.
+3. Start an artist account by email and follow its one-use link. Submit three to five works. Staff can preview pending listings privately, request corrections or approve a submission. Approval sends a private link to the artist. The artist accepts an agreement for each work and completes Stripe sandbox setup. Only a ready seller can publish through this flow.
+4. Try a purchase as a guest. Verify the receipt, sold status, artist share, processing fee and platform net in the payment records. A Stripe balance and a bank payout are different events. Test reservations, declines and retries separately.
+5. For cleanup, stop new test purchases, release pending reservations and remove only the application IDs associated with the test cohort. Clear related test orders and seller associations before removing the applications, media objects and invitations. Recheck the catalog, review desk, session expiry and earlier records after cleanup. Stripe can retain its own test history.

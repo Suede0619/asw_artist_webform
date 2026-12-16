@@ -11,6 +11,7 @@ import { createObjectMedia } from './object-media.mjs';
 import { IntakeError } from './errors.mjs';
 import { createEditorial } from './editorial.mjs';
 import { installEditorial } from './editorial-routes.mjs';
+import { installPilotPreview } from './pilot-preview.mjs';
 import { createIntake, editable } from './intake.mjs';
 import { installVisit } from './visit-routes.mjs';
 import { itineraryRequest, planItinerary } from './itinerary.mjs';
@@ -72,6 +73,11 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
   async function artistId(req) {
     const session = await authenticate('artist_sessions', ARTIST_COOKIE, req);
     if (!session) throw new IntakeError(401, 'Return in the browser you used to start this submission.');
+    if (config.artistPilot) {
+      const account = await db.prepare(`SELECT a.email FROM applications a JOIN artist_accounts u ON u.app_id=a.id
+        WHERE a.id=? AND a.campaign='artist-pilot' AND u.verified_at IS NOT NULL`).get(session.app_id);
+      if (!account || !config.pilotEmails.includes(account.email)) throw new IntakeError(401, 'Sign in to your artist account.');
+    }
     return session.app_id;
   }
 
@@ -126,11 +132,14 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
   });
 
   api.post('/start', async (req, res) => {
-    if (config.mailEnabled === false) throw new IntakeError(503, 'Email links are unavailable. Return on the browser you used to start your submission.');
+    if (!config.artistPilot && config.mailEnabled === false) throw new IntakeError(503, 'Email links are unavailable. Return on the browser you used to start your submission.');
     await requireRate(req, 'mail-ip', 30);
     const data = z.object({ email: cleanEmail, mode: z.enum(['start', 'resume']), campaign: z.string().optional() }).parse(req.body);
-    if (await rateLimit(db, config.mailKey, 'mail-email', data.email, 4, HOUR)) {
-      await intake.start(data.email, campaignId(data.campaign), data.mode === 'start');
+    if (config.artistPilot && !config.pilotEmails.includes(data.email)) {
+      return res.status(202).json({ accepted: true });
+    }
+    if (await rateLimit(db, config.mailKey, 'mail-email', data.email, config.artistPilot ? 12 : 4, HOUR)) {
+      await intake.start(data.email, config.artistPilot ? 'artist-pilot' : campaignId(data.campaign), data.mode === 'start');
     }
     res.status(202).json({ accepted: true });
   });
@@ -158,6 +167,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
 
   api.get('/application', async (req, res) => res.json(await intake.view(await intake.get(await artistId(req)))));
   api.post('/application', async (req, res) => {
+    if (config.artistPilot) return res.json(await intake.view(await intake.get(await artistId(req))));
     const current = await authenticate('artist_sessions', ARTIST_COOKIE, req);
     if (current) return res.json(await intake.view(await intake.get(current.app_id)));
     await requireRate(req, 'draft-start', 8);
@@ -182,12 +192,21 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
   });
   api.post('/application/link', async (req, res) => {
     const id = await writableArtist(req);
-    if (config.mailEnabled === false) throw new IntakeError(503, 'Email links are unavailable. Return on this browser to continue.');
+    if (!config.artistPilot && config.mailEnabled === false) throw new IntakeError(503, 'Email links are unavailable. Return on this browser to continue.');
     await requireRate(req, 'mail-ip', 30);
     await intake.sendLink(id);
     res.status(202).json({ accepted: true });
   });
+  if (config.artistPilot) {
+    api.post('/application/seller', async (req, res) => {
+      const result = await intake.seller(await writableArtist(req),req.body);
+      await updatePublications();
+      res.json(result);
+    });
+    if (config.previewCatalog) installPilotPreview({api,reviewer,intake,config});
+  }
   api.post('/application/saved-link', async (req, res) => {
+    if (config.artistPilot) throw new IntakeError(403, 'Use your verified artist email to sign in.');
     const id = await writableArtist(req);
     if (!(await rateLimit(db, config.mailKey, 'artist-saved-link', id, 4, DAY))) {
       throw new IntakeError(429, 'You’ve made several private links today. Use one you saved or try again tomorrow.');
@@ -345,7 +364,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     res.sendStatus(204);
   });
   api.post('/review/mail/:id/retry', reviewer, async (req, res) => {
-    if (config.mailEnabled === false) throw new IntakeError(503, 'Connect email delivery before retrying.');
+    if (!config.artistPilot && config.mailEnabled === false) throw new IntakeError(503, 'Connect email delivery before retrying.');
     if (!(await retryMail(db, config, uuid.parse(req.params.id)))) throw new IntakeError(409, 'This message is unavailable for retry.');
     res.sendStatus(204);
   });
@@ -388,7 +407,12 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
         const campaign = campaignId(req.query.campaign);
         res.set('Cache-Control', 'no-store').redirect(302, '/apply' + (campaign === 'taos-artists' ? '?campaign=taos-artists' : ''));
       });
-      if (config.mailEnabled === false) {
+      if (config.artistPilot) {
+        const html = readFileSync(join(directory, 'index.html'), 'utf8');
+        app.get(['/', '/apply', '/resume', '/review','/callback','/privacy'], (_req,res) => {
+          res.set('Cache-Control','no-store').type('html').send(html.replace('<body>', '<body data-artist-pilot>'));
+        });
+      } else if (config.mailEnabled === false) {
         app.get('/resume', (_req, res) => {
           const html = readFileSync(join(directory, 'index.html'), 'utf8');
           res.set('Cache-Control', 'no-store').type('html').send(html.replace('<body>', '<body data-email-unavailable>'));

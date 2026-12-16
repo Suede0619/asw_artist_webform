@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { checkDraft, COMMISSION, POLICY_VERSION, emptyWork, MAX_WORKS, MAX_WORK_IMAGES, MIN_WORKS, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
 import { request } from './api.mjs';
 import { PhotoCard, PhotoPicker } from './PhotoField.jsx';
+import { SellerDashboard, sellerStatus } from './SellerDashboard.jsx';
 import { useDraft } from './useDraft.mjs';
 import { campaign, route, Check, ErrorBox, Field, Panel, Select, statuses, TextArea } from './ui.jsx';
 
@@ -39,7 +40,7 @@ function InputGroup({ fields, get }) {
   </div>;
 }
 
-function Profile({ profile, applicationId, change, issues, onBusy, busy }) {
+function Profile({ profile, applicationId, account, change, issues, onBusy, busy }) {
   const get = (key) => ({
     id: 'profile.' + key, value: profile[key], error: issues['profile.' + key],
     onChange: (event) => change(key, event.target.value),
@@ -52,7 +53,7 @@ function Profile({ profile, applicationId, change, issues, onBusy, busy }) {
       ['city', 'City or town', { maxLength: 120, autoComplete: 'address-level2', required: true }],
       ['region', 'State or region', { maxLength: 100, autoComplete: 'address-level1', required: true }],
     ]} />
-    <Field {...get('email')} label="Email address" type="email" autoComplete="email" maxLength={254} required />
+    <Field {...get('email')} label="Email address" readOnly={account} type="email" autoComplete="email" maxLength={254} required />
     <p className="field-hint">We use your email and phone to contact you about your feature. We keep those details private. You can provide a separate link for public inquiries.</p>
     <TextArea {...get('bio')} label="Short artist bio" hint="A few sentences about your practice, materials and where you work."
       maxLength={1800} required />
@@ -284,6 +285,19 @@ function EditApplication({ application, onSubmitted }) {
     }
   }
 
+  async function signOut() {
+    setBusy(true);
+    setError(null);
+    try {
+      await flush();
+      await request('/session/logout', 'POST');
+      window.location.assign(route('/'));
+    } catch (failure) {
+      setError(failure);
+      setBusy(false);
+    }
+  }
+
   async function manage() {
     setBusy(true);
     setError(null);
@@ -310,6 +324,8 @@ function EditApplication({ application, onSubmitted }) {
       <button type="button" className="text-button left" disabled={busy || uploads > 0} onClick={exit}>Save and exit</button>
       <button type="button" className="text-button left manage-link"
         disabled={busy || uploads > 0} onClick={manage}>Manage submission</button>
+      {application.artistPilot && <button type="button" className="text-button left" disabled={busy || uploads > 0}
+        onClick={signOut}>Sign out</button>}
     </aside>
     <div className="form-column" onBlur={() => flush().catch(() => {})}>
       {application.reviewNote && <p className="notice"><strong>Note from our editors</strong><br />{application.reviewNote}</p>}
@@ -327,7 +343,7 @@ function EditApplication({ application, onSubmitted }) {
       </div>}
       <form noValidate onSubmit={(event) => { event.preventDefault(); advance(); }}>
         <fieldset className="main-fields" disabled={busy}>
-          {draft.step === 'profile' && <Profile profile={draft.profile} applicationId={application.id}
+          {draft.step === 'profile' && <Profile profile={draft.profile} applicationId={application.id} account={application.artistPilot}
             change={changeProfile} issues={issues} onBusy={onBusy} busy={uploads > 0} />}
           {draft.step === 'works' && <div className="stack">
             <p className="intro small">Share three to five works available for sale, with a brief description of each.</p>
@@ -364,6 +380,8 @@ function SubmissionStatus({ application, update }) {
   const [kind, setKind] = useState('');
   const [note, setNote] = useState('');
   const [workId, setWork] = useState('');
+  const [salePrice, setSalePrice] = useState('');
+  const pilot = application.artistPilot;
   const [feedback, setFeedback] = useState('');
   const [savedLink, setSavedLink] = useState('');
   const [linkFeedback, setLinkFeedback] = useState('');
@@ -376,7 +394,7 @@ function SubmissionStatus({ application, update }) {
     setBusy(true);
     setError(null);
     try {
-      const result = await request('/application/report', 'POST', { key: reportKey, kind, note, workId }, application.id);
+      const result = await request('/application/report', 'POST', { key: reportKey, kind, note, workId, ...(pilot && kind === 'sale' ? { salePrice } : {}) }, application.id);
       update(result);
       setFeedback(kind === 'sale' ? 'We updated the availability of that work.' : kind === 'withdrawal'
         ? 'Your submission has been withdrawn.' : 'We received your correction request.');
@@ -447,6 +465,7 @@ function SubmissionStatus({ application, update }) {
   }
   function chooseAction(action) {
     setKind(action);
+    setSalePrice('');
     setNote('');
     setWork('');
     setFeedback('');
@@ -455,6 +474,10 @@ function SubmissionStatus({ application, update }) {
   }
   const current = application.draft.works.filter((work) => work.availability === 'available');
   const saleOptions = new Map([...application.publishedWorks, ...current].map(({ id, title }) => [id, title]));
+  if (pilot) {
+    const { orders, directSales, delistings } = application.seller;
+    for (const item of [...orders, ...directSales, ...delistings.filter(d => d.removed_at)]) saleOptions.delete(item.work_id);
+  }
   const title = { withdrawn: 'Submission withdrawn', published: 'Your profile is published',
     draft: 'Manage your draft', changes_requested: 'Manage your submission' }[application.status] || 'We received your work';
   const submitted = application.status === 'submitted';
@@ -469,9 +492,12 @@ function SubmissionStatus({ application, update }) {
   ];
   const receipt = application.draft.permissions.publicUse ? SUBMISSION_RECEIPT :
     'Thank you for sharing your work. We need your permission before we can publish it.';
-  return <Panel title={title} intro={submitted ? receipt : undefined}>
-    <dl className="summary-list"><dt>Reference</dt><dd>{application.reference}</dd><dt>Status</dt><dd>{submitted ? 'Submitted' : statuses[application.status]}</dd></dl>
-    {application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">
+  const approved = submitted && application.seller?.acceptedAt;
+  return <Panel title={approved ? 'Your work is approved' : title}
+    intro={approved ? 'Finish seller setup to publish your approved work in the test catalog.' : submitted ? receipt : undefined}>
+    <dl className="summary-list"><dt>Reference</dt><dd>{application.reference}</dd><dt>Status</dt><dd>{pilot ? sellerStatus(application) : submitted ? 'Submitted' : statuses[application.status]}</dd></dl>
+    {pilot && !withdrawn && <SellerDashboard application={application} update={update} busy={busy} setBusy={setBusy} />}
+    {!pilot && application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">
       <a className="button secondary left" href={application.catalogUrl}>Open my public gallery</a>
       {application.publishedWorks.length>0 && <ul>
         {application.publishedWorks.map(work=><li key={work.id}><a className="quiet-link" href={work.catalogUrl}>{work.title}</a></li>)}
@@ -489,7 +515,7 @@ function SubmissionStatus({ application, update }) {
         disabled={busy} onClick={revise}>Update my profile or artwork</button>}
       {editable(application.status) && <a className="button" href={route('/apply')}>Continue editing</a>}
     </div>}
-    {!withdrawn && <section className="stack compact review-block" aria-labelledby="return-to-submission">
+    {!withdrawn && !pilot && <section className="stack compact review-block" aria-labelledby="return-to-submission">
       <h2 id="return-to-submission">Return to this submission</h2>
       <p>On this browser, choose <a className="quiet-link" href={route('/apply?manage=1')}>Manage my submission</a> from the artist invitation while you’re signed in. To return on another device or after signing out, save a private link.</p>
       <div className="actions">
@@ -518,7 +544,10 @@ function SubmissionStatus({ application, update }) {
           <div id={'report-' + item.kind}>
             {kind === item.kind && <form className="stack compact submission-report" onSubmit={send}>
               {kind === 'sale' && <Select id="report-work" label="Which work sold?" value={workId} required
-                options={[['', 'Choose a work'], ...saleOptions]} onChange={(event) => setWork(event.target.value)} />}
+                options={[['', 'Choose a work'], ...saleOptions]} onChange={(event) => { setWork(event.target.value); setSalePrice(''); }} />}
+              {pilot && kind === 'sale' && application.publishedWorks.some(work => work.id === workId) &&
+                <Field id="sale-price" label="Final artwork price (USD)" hint="Exclude shipping and sales tax." inputMode="decimal"
+                  required maxLength={20} value={salePrice} onChange={event => setSalePrice(event.target.value)} />}
               <TextArea id="report-note" label={kind === 'correction' ? 'What needs to change?' : 'Note (optional)'}
                 maxLength={1200} rows={3} required={kind === 'correction'} value={note} onChange={(event) => setNote(event.target.value)} />
               <div className="actions">
@@ -531,6 +560,7 @@ function SubmissionStatus({ application, update }) {
       </ul>
     </section>}
     <ErrorBox error={error} />
-    <div className="actions next-actions"><button type="button" className="text-button" onClick={logout}>Sign out</button></div>
+    <div className="actions next-actions">{pilot && <span className="field-hint">Signed in as {application.email}</span>}
+      <button type="button" className="text-button" disabled={busy} onClick={logout}>Sign out</button></div>
   </Panel>;
 }

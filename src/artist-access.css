@@ -1,0 +1,12 @@
+.pilot-note { padding:.45rem 1rem; text-align:center; font-size:.875rem; color:var(--paper); background:var(--forest); }
+.artist-access { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 6fr); gap:clamp(2rem,6vw,6rem); align-items:center; padding-block:clamp(2rem,6vw,7rem); }
+.artist-access h1 { max-width:15ch; margin:1.4rem 0 1rem; text-wrap:balance; }
+.artist-access p { max-width:46ch; overflow-wrap:anywhere; }
+.artist-access figure { margin:0; }
+.artist-access img { width:100%; aspect-ratio:1.17; height:auto; object-fit:cover; }
+.artist-access form { max-width:26rem; margin-block:1.6rem .8rem; }
+.artist-access .access-brand { font:500 2.25rem/1 var(--serif); letter-spacing:-.04em; color:var(--forest); text-decoration:none; }
+@media(max-width:760px) {
+ .artist-access { grid-template-columns:minmax(0,1fr); gap:1.8rem; }
+ .artist-access img { aspect-ratio:1.7; }
+}

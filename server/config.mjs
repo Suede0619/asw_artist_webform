@@ -89,6 +89,16 @@ export function loadConfig(env = process.env) {
       throw new Error('SMTP_URL must be a valid smtp:// or smtps:// server URL.');
     }
   }
+  // The pilot is an isolated, invitation-only deployment. It never turns on the full email queue.
+  const pilotEmails = [...new Set((env.ARTIST_PILOT_EMAILS || '').split(',').map(s=>s.trim()).filter(Boolean)
+    .map(email=>cleanEmail.parse(email)))];
+  const artistPilot = pilotEmails.length > 0;
+  if (artistPilot && production && (publicUrl.origin !== 'https://mvp1-artist.artsouthwest.com' ||
+      env.CATALOG_ORIGIN !== 'https://artsouthwest-mvp1-rehearsal.onrender.com' ||
+      !mailDisabled || env.SMTP_URL || env.EDITORIAL_MAIL_SEND === '1' || env.ART_STRIPE_SANDBOX !== '1' ||
+      !env.ART_STRIPE_TEST_KEY?.startsWith('sk_test_') || !env.ART_STRIPE_TEST_WEBHOOK?.startsWith('whsec_'))) {
+    throw new Error('The artist pilot requires the isolated rehearsal hosts, test payments and a separate email worker.');
+  }
   const databaseUrl = env.DATABASE_URL;
   const storage = {
     bucket: env.NEON_MEDIA_BUCKET || 'uploads',
@@ -122,6 +132,6 @@ export function loadConfig(env = process.env) {
     trustProxy, dataDir, smtpUrl: env.SMTP_URL || '', mailFrom: env.MAIL_FROM || 'ArtSouthwest <preview@example.test>',
     replyTo: env.REPLY_TO || '', mailKey: Buffer.from(hexKey, 'hex'), reviewerPassword, reviewerTeamAccess,
     reviewerId: env.REVIEWER_ID || 'editor', callbackOwner: env.CALLBACK_OWNER || 'taos-city-lead',
-    reviewRecipient,
+    artistPilot, pilotEmails, reviewRecipient: artistPilot ? pilotEmails[0] : reviewRecipient,
   };
 }
