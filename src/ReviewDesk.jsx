@@ -90,7 +90,7 @@ function ApplicationReview({ item, close, change }) {
         <dt>Review permitted</dt><dd>{permissions.review ? 'Yes' : 'Pending'}</dd>
         <dt>Portrait approved for review</dt><dd>{profile.portraitRights ? 'Yes' : 'Pending'}</dd>
         <dt>Website use</dt><dd>{permissions.publicUse ? 'Artist opted in' : 'Artist confirmation needed'}</dd>
-        <dt>Commission disclosed</dt><dd>{item.policyVersion || 'Draft only'}</dd>
+        <dt>Submission policy</dt><dd>{item.policyVersion || 'Draft only'}</dd>
         <dt>Limits and credits</dt><dd>{permissions.limitations || 'None supplied'}</dd>
       </dl>
     </div>
@@ -103,6 +103,7 @@ function ApplicationReview({ item, close, change }) {
         <dt>Seller</dt><dd>{work.seller === 'gallery' ? [work.galleryName, work.galleryContact].filter(Boolean).join(' · ') : work.seller || 'Unconfirmed'}</dd>
         <dt>Year or edition</dt><dd>{[work.year, work.edition].filter(Boolean).join(' · ') || '—'}</dd>
         <dt>Location and delivery</dt><dd>{[work.location, work.delivery].filter(Boolean).join(' · ') || '—'}</dd>
+        <dt>Listing terms read</dt><dd>{work.commissionAckVersion || 'No per-work acknowledgment recorded'}</dd>
         <dt>Review rights</dt><dd>{work.rights ? 'Artist confirmed' : 'Pending'}</dd>
         <dt>Restrictions</dt><dd>{work.restrictions || 'None supplied'}</dd>
       </dl>

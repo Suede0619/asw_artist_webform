@@ -30,8 +30,8 @@ async function checkAssets(db, appId, draft) {
   }
 }
 
-function checkComplete(draft, publishing = false) {
-  const issues = checkDraft(draft, { publishing });
+function checkComplete(draft, options) {
+  const issues = checkDraft(draft, options);
   if (Object.keys(issues).length) throw new IntakeError(422, 'Review the highlighted details and try again.', issues);
 }
 
@@ -305,7 +305,7 @@ export function createIntake(db, config) {
         if (app.status === 'changes_requested') throw new IntakeError(409, 'Wait for the artist to send the updated submission.');
         if (!clearance || !note) throw new IntakeError(422, 'Confirm clearance and record the evidence before publishing.');
         const draft=JSON.parse(app.draft);
-        checkComplete(draft, true);
+        checkComplete(draft, { publishing: true, policyVersion: app.policy_version });
         if (!catalogMarket(draft.profile.city)) {
           throw new IntakeError(422, 'Choose a Taos or Santa Fe area location before publishing.');
         }

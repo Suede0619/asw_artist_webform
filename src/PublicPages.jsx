@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { COMMISSION, PHOTO_GUIDE } from '../shared/intake.mjs';
+import { PHOTO_GUIDE } from '../shared/intake.mjs';
 import { request } from './api.mjs';
 import { campaign, route, Panel, Field, Check, ErrorBox } from './ui.jsx';
 
@@ -21,7 +21,7 @@ export function Landing() {
         <h1 id="invitation-title">We’d like to feature your work in our first edition.</h1>
         <p>ArtSouthwest pairs a curated art catalog with an insider’s guide to Taos and Santa Fe. Collectors and tourists can discover your work and plan a visit to a gallery or studio.</p>
         <p>Our team reviews every submission and selects the artists and works for each edition.</p>
-        <p className="offer"><strong>It’s free to submit.</strong> ArtSouthwest charges a {COMMISSION}% commission on completed artwork sales through the website.</p>
+        <p className="offer"><strong>It’s free to submit.</strong></p>
         {saved && <p role="status">Your draft is saved. Return in this browser to continue.</p>}
         <div className="actions">
           <a className="button" href={route('/apply')}>{saved ? 'Continue my submission' : 'Start my submission'}</a>

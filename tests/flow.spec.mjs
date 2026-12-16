@@ -36,7 +36,7 @@ test('desktop invitation and callback make the correct offer and save the reques
   await expect(prep).toContainText('12 MB');
   await expect(prep).toContainText('52 megapixels');
   await expect(page.getByText('It’s free to submit.')).toBeVisible();
-  await expect(page.getByText('20% commission on completed artwork sales through the website')).toBeVisible();
+  await expect(page.locator('.invitation')).not.toContainText(/commission|delist|90 days|20%/i);
   await expect(page.getByRole('banner')).toHaveCount(0);
   await expect(page.getByRole('img', { name: /an open blue door/i })).toHaveAttribute('src', '/adobe-door.jpg');
   await expect(page.getByRole('link', { name: 'Privacy and submissions' })).toHaveCount(0);
@@ -133,14 +133,31 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       await work.getByLabel('Retail price (USD)').fill('125.00');
       await work.getByLabel('Available for sale').selectOption('available');
       await work.getByLabel('Who handles the sale?').selectOption('artist');
+      const terms = work.getByRole('region', { name: 'Listing terms for this work' });
+      await expect(terms).toContainText('20% commission if this work sells while listed');
+      await expect(terms).toContainText('even if you find the buyer yourself');
+      await expect(terms).toContainText('90 days start when we receive your request');
+      await expect(terms).toContainText('how to share the commission before we list it');
+      const read = terms.getByRole('checkbox');
+      await expect(read).not.toBeChecked();
+      await read.check();
+      if (i === 3) {
+        await work.getByLabel('Who handles the sale?').selectOption('gallery');
+        await work.getByLabel('Representing gallery').fill('Fictional Gallery');
+        await expect(read).not.toBeChecked();
+      }
       await work.getByLabel('Upload a photo of this work').setInputFiles({ name: 'work.jpg', mimeType: 'image/jpeg', buffer: image });
       await work.getByLabel('Photo 1 credit').fill('Fictional credit');
       await work.getByLabel('I can share this work and its photos for review.').check();
     }
     await resumed.getByRole('button', { name: 'Continue' }).click();
+    const acknowledgment = resumed.getByLabel('I’ve read the commission and delisting terms for this work.');
+    await expect(acknowledgment).toBeFocused();
+    await acknowledgment.check();
+    await resumed.getByRole('button', { name: 'Continue' }).click();
     await expect(resumed.getByRole('heading', { name: 'Review', exact: true })).toBeVisible();
     await resumed.getByLabel('I have permission to submit these materials.').check();
-    await resumed.getByLabel(/I understand that ArtSouthwest charges a 20% commission/).check();
+    await expect(resumed.getByText(/commission on completed artwork sales/)).toHaveCount(0);
     await expect(resumed.locator('a[href="/privacy"]')).toHaveCount(0);
     const submit = resumed.getByRole('button', { name: 'Submit my work' });
     await submit.click();
