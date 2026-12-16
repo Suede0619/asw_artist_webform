@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { emptyWork } from '../shared/intake.mjs';
+import { emptyWork, POLICY_VERSION } from '../shared/intake.mjs';
 import { createApp } from '../server/app.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { prepareImage } from '../server/media.mjs';
@@ -74,6 +74,14 @@ async function setup(t, customDelivery, env = {}) {
 
 function artistHeader(app) {
   return { 'X-Application-Id': app.id };
+}
+
+const legacyPolicy = '2026-11-23-v2';
+
+function sampleWork(index, image) {
+  return { ...emptyWork(randomUUID()), title: 'Test work ' + index, medium: 'Oil', story: 'A fictional test work.',
+    height: '12', width: '17', units: 'in', price: '120.50', availability: 'available', rights: true, seller: 'artist',
+    restrictions: 'Private test instructions.', images: [image] };
 }
 
 test('a temporary review password works only with the configured team link', async (t) => {
@@ -146,6 +154,56 @@ test('decode an exact-size photo and reject undersize, unsupported and damaged p
   await assert.rejects(prepareImage((await createJpeg(1080)).subarray(0, 24)), { status: 422 });
 });
 
+test('legacy submissions retain their original terms through publication but require new acknowledgements on revision', async (t) => {
+  const app = await setup(t, undefined, { MAIL_DISABLED: '1' });
+  const artist = app.client();
+  const staff = app.client();
+  const record = (await artist('/application', 'POST', {})).content;
+  const headers = artistHeader(record);
+  const jpeg = await createJpeg(1080);
+  const upload = async (role) => {
+    const result = await artist('/application/assets?role=' + role, 'POST', jpeg, { ...headers, 'Idempotency-Key': randomUUID() });
+    assert.equal(result.status, 201);
+    return { id: result.content.id, credit: 'Test credit', alt: 'Test image' };
+  };
+  const { draft } = record;
+  Object.assign(draft.profile, { email: 'legacy@example.test', name: 'Legacy Artist', phone: '505 555 0134', city: 'Taos',
+    bio: 'A fictional profile.', portrait: await upload('portrait'), portraitRights: true });
+  for (let i = 0; i < 3; i++) {
+    const work = sampleWork(i, await upload('work'));
+    delete work.commissionAckVersion;
+    draft.works.push(work);
+  }
+  draft.permissions = { review: true, publicUse: true, commission: true, limitations: '' };
+  // Seed a submission saved before per-work acknowledgements existed.
+  app.db.prepare(`UPDATE applications SET status='submitted',policy_version=?,draft=?,
+    submitted_at=created_at,first_submitted_at=created_at WHERE id=?`)
+    .run(legacyPolicy, JSON.stringify(draft), record.id);
+  assert.equal((await staff('/review/login', 'POST', { password: app.config.reviewerPassword })).status, 200);
+  const publish = (revision) => staff('/review/applications/' + record.id, 'POST',
+    { revision, action: 'publish', clearance: true, note: 'Fictional clearance.' });
+  const first = await publish(record.revision);
+  assert.equal(first.status, 200);
+  const again = await publish(first.content.revision);
+  assert.equal(again.status, 200);
+  assert.equal(again.content.policyVersion, legacyPolicy);
+  assert.ok(again.content.draft.works.every((work) => !work.commissionAckVersion));
+  const opened = await artist('/application/revise', 'POST', { revision: again.content.revision }, headers);
+  assert.equal(opened.status, 200);
+  const rejected = await artist('/application/submit', 'POST', { revision: opened.content.revision }, headers);
+  assert.equal(rejected.status, 422);
+  for (const work of draft.works) {
+    assert.ok(rejected.content.fields['work.' + work.id + '.commissionAckVersion']);
+    work.commissionAckVersion = POLICY_VERSION;
+  }
+  delete draft.permissions.commission;
+  const saved = await artist('/application', 'PUT', { revision: opened.content.revision, draft }, headers);
+  assert.equal(saved.status, 200);
+  const accepted = await artist('/application/submit', 'POST', { revision: saved.content.revision }, headers);
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.content.policyVersion, POLICY_VERSION);
+});
+
 test('draft, email resume, media isolation, versioning, publication, sale, withdrawal and restore', async (t) => {
   const curatorInbox = 'curator@example.test';
   const app = await setup(t, undefined, { REVIEW_NOTIFICATION_EMAIL: curatorInbox });
@@ -190,9 +248,7 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal((await other('/application', 'PUT', { revision: 1, draft }, headers)).status, 409);
 
   for (let i = 0; i < 3; i++) {
-    draft.works.push({ ...emptyWork(randomUUID()), title: 'Test work ' + i, medium: 'Oil', story: 'A fictional test work.',
-      height: '12', width: '17', units: 'in', price: '120.50', availability: 'available', rights: true, seller: 'artist',
-      restrictions: 'Private test instructions.', images: [await upload('work')] });
+    draft.works.push({ ...sampleWork(i, await upload('work')), commissionAckVersion: POLICY_VERSION });
   }
   Object.assign(draft.works[0],{seller:'gallery',galleryName:'Fictional Gallery',galleryContact:'Private gallery contact.'});
   draft.permissions = { review: true, publicUse: false, commission: true, limitations: '' };
@@ -216,12 +272,30 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(missingPermission.status, 422);
   assert.ok(missingPermission.content.fields['permissions.publicUse']);
   recovered.draft.permissions.publicUse = true;
-  const withPermission = await sameArtist('/application', 'PUT', { revision: saved.content.revision, draft: recovered.draft }, headers);
+  const galleryWork = recovered.draft.works[0];
+  let revision = saved.content.revision;
+  for (const version of [undefined, legacyPolicy]) {
+    galleryWork.commissionAckVersion = version;
+    const incomplete = await sameArtist('/application', 'PUT', { revision, draft: recovered.draft }, headers);
+    assert.equal(incomplete.status, 200);
+    revision = incomplete.content.revision;
+    const rejected = await sameArtist('/application/submit', 'POST', { revision }, headers);
+    assert.equal(rejected.status, 422);
+    assert.deepEqual(Object.keys(rejected.content.fields), ['work.' + galleryWork.id + '.commissionAckVersion']);
+  }
+  galleryWork.commissionAckVersion = POLICY_VERSION;
+  delete recovered.draft.permissions.commission;
+  const withPermission = await sameArtist('/application', 'PUT', { revision, draft: recovered.draft }, headers);
   assert.equal(withPermission.status, 200);
 
   const submit = await sameArtist('/application/submit', 'POST', { revision: withPermission.content.revision }, headers);
   assert.equal(submit.status, 200);
   assert.equal(submit.content.status, 'submitted');
+  const snapshot = app.db.prepare("SELECT policy_version,data FROM versions WHERE app_id=? AND revision=? AND kind='submitted'")
+    .get(record.id, submit.content.revision);
+  assert.equal(snapshot.policy_version, POLICY_VERSION);
+  assert.deepEqual(JSON.parse(snapshot.data).works.map((work) => [work.id, work.commissionAckVersion]),
+    draft.works.map((work) => [work.id, POLICY_VERSION]));
   assert.deepEqual((await sameArtist('/application/submit', 'POST', { revision: withPermission.content.revision }, headers)).content, submit.content);
   await app.outbox.pump();
   const receipts = app.deliveries.filter((mail) => mail.to === email && mail.subject.includes('received'));
@@ -272,6 +346,8 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(catalog.artists[0].works[0].seller, 'gallery');
   assert.equal(catalog.artists[0].works[0].galleryName, 'Fictional Gallery');
   assert.doesNotMatch(JSON.stringify(catalog), /Private gallery contact/);
+  assert.doesNotMatch(JSON.stringify(catalog), /commissionAckVersion|policyVersion|policy_version/);
+  assert.ok(!JSON.stringify(catalog).includes(POLICY_VERSION));
   assert.equal(catalog.artists[0].works[0].price.amountMinor, 12050);
   assert.ok(!JSON.stringify(catalog).includes(email));
   assert.ok(!JSON.stringify(catalog).includes('Private'));

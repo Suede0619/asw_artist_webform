@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { checkDraft, COMMISSION, emptyWork, MAX_WORKS, MAX_WORK_IMAGES, MIN_WORKS, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
+import { checkDraft, COMMISSION, POLICY_VERSION, emptyWork, MAX_WORKS, MAX_WORK_IMAGES, MIN_WORKS, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
 import { request } from './api.mjs';
 import { PhotoCard, PhotoPicker } from './PhotoField.jsx';
 import { useDraft } from './useDraft.mjs';
@@ -121,6 +121,16 @@ function WorkCard({ work, applicationId, index, count, active, toggle, edit, rem
         ['galleryName', 'Representing gallery', { maxLength: 150, required: true }],
         ['galleryContact', 'Gallery contact for review (optional)', { maxLength: 350 }],
       ]} />}
+      <section className="listing-terms" aria-labelledby={prefix + 'terms'}>
+        <h4 id={prefix + 'terms'}>Listing terms for this work</h4>
+        <p>ArtSouthwest earns a <strong>{COMMISSION}% commission</strong> if this work sells <strong>while listed</strong>. This applies whether the buyer purchases it on our site, directly from you or through a participating gallery, even if you find the buyer yourself.</p>
+        <p><strong>Delisting requires 90 days’ notice.</strong> The 90 days start when we receive your request to delist this work. It stays listed and the commission still applies during that time. If it sells, report the sale right away.</p>
+        <p>If a gallery represents this work, we’ll agree with you and the gallery on how to share the commission before we list it.</p>
+        <p>You’ll review the seller agreement separately before we list your work.</p>
+        <Check id={prefix + 'commissionAckVersion'} label="I’ve read the commission and delisting terms for this work."
+          checked={work.commissionAckVersion === POLICY_VERSION} error={issues[prefix + 'commissionAckVersion']}
+          change={(value) => edit('commissionAckVersion', value ? POLICY_VERSION : '')} required />
+      </section>
       <fieldset className="media-section">
         <legend>Work photos</legend>
         {work.images.map((photo, i) => <PhotoCard key={photo.id} media={photo} id={prefix + 'image.' + i} issues={issues}
@@ -169,7 +179,7 @@ function ReviewSummary({ draft, issues, change, navigate }) {
       <button className="text-button" type="button" onClick={() => navigate('works')}>Edit artwork</button>
     </div>
     <fieldset className="stack compact">
-      <legend>Permissions and sales disclosure</legend>
+      <legend>Permissions</legend>
       <Check id="permissions.review" label="I have permission to submit these materials."
         checked={permissions.review} change={(value) => change('review', value)} error={issues['permissions.review']} required />
       <Check id="permissions.publicUse"
@@ -178,11 +188,6 @@ function ReviewSummary({ draft, issues, change, navigate }) {
         error={issues['permissions.publicUse']} required />
       <TextArea id="permissions.limitations" label="Permission limits or credit instructions (optional)" rows={2}
         value={permissions.limitations} maxLength={800} onChange={(event) => change('limitations', event.target.value)} />
-      <Check id="permissions.commission"
-        label={'I understand that ArtSouthwest charges a ' + COMMISSION +
-          '% commission on completed artwork sales through the platform. I can review and accept seller terms separately.'}
-        checked={permissions.commission} change={(value) => change('commission', value)}
-        error={issues['permissions.commission']} required />
     </fieldset>
   </div>;
 }
@@ -198,7 +203,12 @@ function EditApplication({ application, onSubmitted }) {
   const changeProfile = (key, value) => update((data) => ({ ...data, profile: { ...data.profile, [key]: value } }));
   const changePermission = (key, value) => update((data) => ({ ...data, permissions: { ...data.permissions, [key]: value } }));
   const changeWork = (id, key, value) => update((data) => ({
-    ...data, works: data.works.map((work) => work.id === id ? { ...work, [key]: typeof value === 'function' ? value(work[key]) : value } : work),
+    ...data, works: data.works.map((work) => {
+      if (work.id !== id) return work;
+      const updated = { ...work, [key]: typeof value === 'function' ? value(work[key]) : value };
+      if (['title', 'price', 'seller', 'galleryName'].includes(key)) updated.commissionAckVersion = '';
+      return updated;
+    }),
   }));
   const changeWorkList = (change) => update((data) => ({ ...data, works: change(data.works) }));
 
@@ -466,6 +476,8 @@ function SubmissionStatus({ application, update }) {
       {application.publishedWorks.length>0 && <ul>
         {application.publishedWorks.map(work=><li key={work.id}><a className="quiet-link" href={work.catalogUrl}>{work.title}</a></li>)}
       </ul>}
+      {application.publishedWorks.length > 0 &&
+        <p>To request delisting, choose “Request a correction” and include the title of the work. If it sold, choose “Report a sold work” instead.</p>}
       {application.payoutSetupUrl && <a className="quiet-link" href={application.payoutSetupUrl}>Set up Stripe sandbox payouts</a>}
       {application.emailVerified===false && application.canEmailLink &&
         <p>Verify your submission email before connecting a payout account.</p>}

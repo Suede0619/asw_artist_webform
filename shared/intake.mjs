@@ -7,7 +7,7 @@ export function catalogMarket(city) {
   return '';
 }
 
-export const POLICY_VERSION = '2026-11-23-v2';
+export const POLICY_VERSION = '2026-12-16-v3';
 export const COMMISSION = 20;
 export const SUBMISSION_RECEIPT = 'Thank you for sharing your work. We’ve received your submission. Our team will review it and decide which artists and works to feature.';
 export const MIN_EDGE = 1080;
@@ -33,13 +33,13 @@ const work = z.object({
   availability: z.enum(['', 'available', 'sold']),
   seller: z.enum(['', 'artist', 'gallery']), galleryName: text(150), galleryContact: text(350),
   edition: text(150), location: text(150), delivery: text(500), restrictions: text(500),
-  images: z.array(image).max(MAX_WORK_IMAGES), rights: z.boolean(),
+  images: z.array(image).max(MAX_WORK_IMAGES), rights: z.boolean(), commissionAckVersion: text(40).optional(),
 });
 export const draftSchema = z.object({
   profile,
   works: z.array(work).max(MAX_WORKS),
   permissions: z.object({
-    review: z.boolean(), publicUse: z.boolean(), commission: z.boolean(), limitations: text(800),
+    review: z.boolean(), publicUse: z.boolean(), commission: z.boolean().optional(), limitations: text(800),
   }),
   step: z.enum(['profile', 'works', 'review']),
 });
@@ -70,7 +70,7 @@ export function emptyDraft() {
       pronouns: '', website: '', contactLink: '', studio: '', portrait: null, portraitRights: false,
     },
     works: [],
-    permissions: { review: false, publicUse: false, commission: false, limitations: '' },
+    permissions: { review: false, publicUse: false, limitations: '' },
     step: 'profile',
   };
 }
@@ -80,7 +80,7 @@ export function emptyWork(id) {
     id, title: '', story: '', medium: '', year: '', shape: 'flat', height: '',
     width: '', depth: '', units: '', price: '', currency: 'USD', availability: '',
     seller: '', galleryName: '', galleryContact: '', edition: '', location: '',
-    delivery: '', restrictions: '', images: [], rights: false,
+    delivery: '', restrictions: '', images: [], rights: false, commissionAckVersion: '',
   };
 }
 
@@ -115,7 +115,9 @@ function validSize(value) {
   return /^\d{1,5}(\.\d{1,4})?$/.test(value.trim()) && n > 0 && n <= 10000;
 }
 
-export function checkDraft(draft, { publishing = false, checkEmail = true } = {}) {
+export function checkDraft(draft, { publishing = false, checkEmail = true, policyVersion = POLICY_VERSION } = {}) {
+  // Only staff publishing an existing submission can use a previous disclosure.
+  const legacy = publishing && ['2026-11-23', '2026-11-23-v2'].includes(policyVersion);
   const issues = {};
   const need = (path, value, note) => { if (!value) issues[path] = note; };
   const { profile: p, works, permissions } = draft;
@@ -154,6 +156,8 @@ export function checkDraft(draft, { publishing = false, checkEmail = true } = {}
     need(key + 'availability', w.availability === 'available', 'Confirm the work is currently available.');
     need(key + 'seller', w.seller, 'Choose who handles this sale.');
     if (w.seller === 'gallery') need(key + 'galleryName', w.galleryName.trim(), 'Enter the representing gallery.');
+    if (!legacy) need(key + 'commissionAckVersion', w.commissionAckVersion === POLICY_VERSION,
+      'Confirm you’ve read the commission and delisting terms for this work.');
     need(key + 'images', w.images.length, 'Add a photo of this work.');
     for (const [index, media] of w.images.entries()) {
       need(key + 'image.' + index + '.credit', media.credit.trim(), 'Enter a photo credit.');
@@ -164,7 +168,7 @@ export function checkDraft(draft, { publishing = false, checkEmail = true } = {}
   }
   need('permissions.review', permissions.review, 'Confirm you have permission to submit these materials.');
   need('permissions.publicUse', permissions.publicUse, 'The artist’s permission is required to publish the profile and artwork.');
-  need('permissions.commission', permissions.commission, 'Acknowledge the commission disclosure.');
+  if (legacy) need('permissions.commission', permissions.commission, 'Acknowledge the commission disclosure.');
   return issues;
 }
 

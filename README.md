@@ -24,7 +24,8 @@ React handles the multi-step form and reviewer interface. Vite builds the client
 
 ## Artist and reviewer flows
 
-- The invitation discloses the 20% platform sales commission before the artist starts. There is no submission fee. Seller agreements and checkout are separate.
+- The invitation states that submission is free. Before each artwork upload, the artist acknowledges the 20% commission on sales while listed, including direct and gallery sales and sales to buyers the artist finds. A 90-day notice period begins when a delisting request is received. The work stays listed and the commission continues during notice. Agree on a gallery split before listing.
+- The private submission records the disclosure version per work. Earlier submissions retain their original disclosure. Seller agreements and checkout are separate. Review delisting notices in the dated correction requests and handle removal manually. Reported sales and profile withdrawals still remove the applicable listing immediately.
 - The artist enters email on the same page as the bio. The form checks its format at final submission. A private browser session lasts seven days. Profile and work changes save as the artist goes. Saves from a stale editor cannot overwrite a newer version.
 - When email delivery is configured, artists can request a private link from **Manage submission**. That link works once and expires in 24 hours. Opening it lets the artist return from a second browser. A verified address can request a fresh link at `/resume`.
 - Every photo must have at least 1,080 pixels on its longest side and fit within 12 MB and 52 megapixels. JPEG, PNG and WebP are supported. Export HEIC as JPEG for this release. Originals stay private. The app creates orientation-corrected JPEG previews with metadata removed.
