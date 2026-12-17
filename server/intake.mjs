@@ -344,20 +344,38 @@ export function createIntake(db, config) {
     });
   }
 
+  async function purchaseDetails(input) {
+    const live = await db.prepare('SELECT app_id,data FROM publications WHERE slug=?').get(input.artist);
+    const profile = live && parsePublication(live.data);
+    const work = profile?.works.find(item => item.id === input.work && item.availability === 'available');
+    if (!work || (config.artStripe && await db.prepare(`SELECT 1 FROM art_sandbox_orders
+      WHERE application_id=? AND work_id=? AND state IN ('paid','reserved')`).get(live.app_id, work.id))) {
+      throw new IntakeError(409, 'This work is no longer available. Refresh the page to check its status.');
+    }
+    const gallery = work.galleryName ? ' Represented by ' + work.galleryName + '.' : '';
+    // Open callbacks are unique per campaign and phone. Keep separate works distinct.
+    return {
+      campaign: 'purchase:' + live.app_id + ':' + work.id,
+      question: `Purchase inquiry for “${work.title}” by ${profile.name}.${gallery} ${artistCatalogUrl(config.catalogOrigin, profile)}/${work.id}`,
+    };
+  }
+
   function callback(input) {
-    const campaign = campaignId(input.campaign);
     const phone = normalPhone(input.phone);
     if (!phone) throw new IntakeError(422, 'Enter a phone number with its area code.', { phone: 'Check the area code and digits.' });
     return db.transaction(async () => {
+      const inquiry = input.work && await purchaseDetails(input);
+      const campaign = inquiry ? inquiry.campaign : campaignId(input.campaign);
+      const key = inquiry ? campaign + ':' + input.key : input.key;
       const existing = await db.prepare(`SELECT id FROM callbacks WHERE request_key=? OR
-        (campaign=? AND phone=? AND status IN ('open','acknowledged'))`).get(input.key, campaign, phone);
+        (campaign=? AND phone=? AND status IN ('open','acknowledged'))`).get(key, campaign, phone);
       if (existing) return;
       const now = Date.now();
       const id = randomUUID();
       await db.prepare(`INSERT INTO callbacks(id,request_key,campaign,name,phone,best_time,question,consent_at,owner,status,updated_at)
         VALUES(?,?,?,?,?,?,?,?,?,'open',?)`)
-        .run(id, input.key, campaign, input.name, phone, input.bestTime, input.question, now, config.callbackOwner, now);
-      await activity(db, 'callback', id, 'artist', 'requested', '', now);
+        .run(id, key, campaign, input.name, phone, input.bestTime ?? '', inquiry?.question ?? input.question, now, config.callbackOwner, now);
+      await activity(db, 'callback', id, inquiry ? 'collector' : 'artist', 'requested', '', now);
     });
   }
 

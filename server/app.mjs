@@ -25,6 +25,9 @@ const REVIEWER_COOKIE = 'asw_review';
 const uuid = z.uuid();
 const token = z.string().regex(/^[\w-]{43}$/);
 const eventRequest = z.object({ campaign: z.string().optional(), session: uuid });
+const purchaseInquiry = callbackSchema.pick({ key: true, name: true, phone: true, consent: true }).extend({
+  artist: z.string().max(110).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), work: uuid,
+}).strict();
 
 export function createApp(config, { sendMail, serveUi = true, getPublications, onPublicationChange, onEditorialChange, cacheCalendar, visitorAuth } = {}) {
   const db = createStore(config);
@@ -360,6 +363,12 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
       (await db.prepare('SELECT data FROM publications ORDER BY published_at DESC').all())
         .map((row) => parsePublication(row.data));
     res.json({ version: 1, artists });
+  });
+  api.post('/catalog/purchase-inquiry', async (req, res) => {
+    if (!config.catalogDir || config.publicUrl !== config.catalogOrigin) throw new IntakeError(404, 'Not found.');
+    await requireRate(req, 'call', 25);
+    await intake.callback(purchaseInquiry.parse(req.body));
+    res.status(202).json({ accepted: true });
   });
   api.get('/catalog/media/:id', async (req, res) => {
     const id = uuid.parse(req.params.id);

@@ -57,7 +57,7 @@ const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|favicon\.(?:ico|svg)|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
 const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
-const catalogApi = /^\/api\/(?:health|catalog(?:\/media\/[^/]+)?|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
+const catalogApi = /^\/api\/(?:health|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
 const reviewApi = /^\/api\/review(?:\/.*)?$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
 const hostOf = (url) => new URL(url).host;
