@@ -300,12 +300,18 @@ export function ReviewDesk() {
       <nav aria-label="Review desk sections">
         {[['submissions', 'Submissions'], ['callbacks', 'Call requests'], ['mail', 'Email queue'],
           ...(dashboard.editorialEnabled ? [['editorial','Editorial']] : [])].map(([key, label]) =>
-          <button className="text-button" type="button" key={key} aria-current={section === key ? 'page' : undefined}
+          <button type="button" key={key} aria-current={section === key ? 'page' : undefined}
             onClick={() => { setSection(key); setApplication(null); setError(null); }}>{label}</button>)}
       </nav>
-      <div className="actions">
-        <button className="text-button" type="button" onClick={() => { refresh().catch(setError); if (application) open(application.id); }}>Refresh</button>
-        <button className="text-button" type="button" onClick={logout}>Sign out</button>
+      <div className="desk-actions">
+        <button type="button" onClick={() => { refresh().catch(setError); if (application) open(application.id); }}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M20 10a8.25 8.25 0 1 0-.65 5.7" /></svg>
+          Refresh
+        </button>
+        <button type="button" onClick={logout}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5" /></svg>
+          Sign out
+        </button>
       </div>
     </div>
     <ErrorBox error={error} />
