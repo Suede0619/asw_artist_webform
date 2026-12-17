@@ -1,4 +1,5 @@
-import { AGREEMENT, NOTICE_DAYS, SELLER_VERSION, sellerActionSchema } from '../shared/seller.mjs';
+import { createCommissionService } from './commission.mjs';
+import { OFFSITE_MIN_CENTS, OFFSITE_MAX_CENTS, AGREEMENT, NOTICE_DAYS, SELLER_VERSION, sellerActionSchema } from '../shared/seller.mjs';
 import { COMMISSION, cents } from '../shared/intake.mjs';
 import { DAY } from './security.mjs';
 import { IntakeError } from './errors.mjs';
@@ -14,7 +15,8 @@ export function checkIdentity(config, app, draft) {
   }
 }
 
-export function createSellerService({db, config, get, view, publication, replacePublication, publish, activity, versionRecord,
+export function createSellerService({db, config, get, view, publication, replacePublication, publish, activity, versionRecord, report,
+  commissions = createCommissionService({db,config}),
   payouts = config.artistPilot && createArtistPayouts({db, config})}) {
   async function current(id) {
     return db.prepare('SELECT * FROM artist_approvals WHERE app_id=? AND superseded_at IS NULL').get(id);
@@ -31,15 +33,18 @@ export function createSellerService({db, config, get, view, publication, replace
   }
   async function summary(app) {
     const approval = await current(app.id);
-    const orders = config.artStripe ? await db.prepare(`SELECT id,work_id,title,amount,fee,state,created_at FROM art_sandbox_orders
-      WHERE application_id=? AND state IN ('paid','reserved') ORDER BY created_at DESC`).all(app.id) : [];
-    const directSales = await db.prepare('SELECT work_id,title,amount,fee,reported_at FROM artist_direct_sales WHERE app_id=? ORDER BY reported_at DESC').all(app.id);
+    const agreement = approval?.agreement ? JSON.parse(approval.agreement) : null;
+    const needsRenewal = Boolean(agreement && agreement.version !== SELLER_VERSION);
+    const orders = config.artStripe ? await db.prepare(`SELECT o.id,o.work_id,o.title,o.amount,o.fee,o.state,o.created_at,s.tax
+      FROM art_sandbox_orders o LEFT JOIN art_settlements s ON s.order_id=o.id
+      WHERE o.application_id=? AND o.state IN ('paid','reserved') ORDER BY o.created_at DESC`).all(app.id) : [];
+    const directSales = await commissions.summary(app.id);
     const delistings = await db.prepare('SELECT work_id,title,requested_at,due_at,removed_at FROM artist_delistings WHERE app_id=? ORDER BY requested_at DESC').all(app.id);
     return {
       acceptedAt: approval?.accepted_at || null,
-      agreedAt: approval?.agreed_at || null,
-      readyAt: approval?.ready_at || null,
-      agreement: approval?.agreement ? JSON.parse(approval.agreement) : null,
+      agreedAt: needsRenewal ? null : approval?.agreed_at || null,
+      readyAt: needsRenewal ? null : approval?.ready_at || null,
+      agreement: needsRenewal ? null : agreement, needsRenewal,
       orders, directSales, delistings,
     };
   }
@@ -75,9 +80,23 @@ export function createSellerService({db, config, get, view, publication, replace
     await queueSellerNotice(db, config, updated, now, 'accepted');
   }
   async function agree(app, input, now) {
-    const approval = await current(app.id);
-    if (app.status !== 'submitted' || !approval || approval.agreed_at) throw conflict('This agreement is no longer open.');
+    let approval = await current(app.id);
+    const renew = approval?.agreement && JSON.parse(approval.agreement).version !== SELLER_VERSION;
+    if (!approval || (approval.agreed_at && !renew) ||
+        !(app.status === 'submitted' || (app.status === 'published' && renew))) throw conflict('This agreement is no longer open.');
+    if (renew) {
+      // Preserve the original signature even if the approved works have not changed.
+      await supersede(app.id, now);
+      await db.prepare(`INSERT INTO artist_approvals(app_id,revision,accepted_at,ready_at,published_at) VALUES(?,?,?,?,?)`)
+        .run(app.id,app.revision,approval.accepted_at,approval.ready_at,approval.published_at);
+      approval = await current(app.id);
+    }
     const draft = JSON.parse(app.draft);
+    if (renew && app.status === 'published') {
+      const {orders, directSales, delistings} = await summary(app);
+      const closed = new Set([...orders.filter(o=>o.state==='paid'),...directSales,...delistings.filter(d=>d.removed_at)].map(o=>o.work_id));
+      draft.works = draft.works.filter(work=>!closed.has(work.id));
+    }
     await checkInventory(app, draft);
     const works = draft.works.filter(work => work.availability === 'available')
       .map(({id, title, seller, galleryName, price}) => ({id, title, seller, galleryName: seller === 'gallery' ? galleryName : null, amount: cents(price)}));
@@ -140,7 +159,11 @@ export function createSellerService({db, config, get, view, publication, replace
     const work = live && JSON.parse(live.data).works.find(w => w.id === workId);
     if (work) {
       const amount = cents(price || '');
-      if (!amount) throw new IntakeError(422, 'Enter the final artwork sale price in US dollars.');
+      if (!amount || amount < OFFSITE_MIN_CENTS || amount > OFFSITE_MAX_CENTS) {
+        throw new IntakeError(422, 'Enter the final artwork price from $0.03 to $100,000 in US dollars.');
+      }
+      const notice = await db.prepare('SELECT due_at FROM artist_delistings WHERE app_id=? AND work_id=?').get(app.id,work.id);
+      if (notice && notice.due_at <= now) throw conflict('This listing has ended. Refresh your dashboard.');
       const fee = Math.round(amount * COMMISSION / 100);
       await db.prepare('INSERT INTO artist_direct_sales(app_id,work_id,title,amount,fee,reported_at) VALUES(?,?,?,?,?,?)')
         .run(app.id, work.id, work.title, amount, fee, now);
@@ -163,8 +186,30 @@ export function createSellerService({db, config, get, view, publication, replace
       const app = await validate(id, input);
       return input.action === 'agree' ? agree(app, input, Date.now()) : delist(app, input.workId, Date.now());
     });
+    if (input.action === 'sold' || input.action === 'commission') {
+      // Close inventory and record the debt in one transaction. Checkout can be
+      // resumed even after a network error or if the artist closes the tab.
+      if (input.action === 'sold') {
+        const owner = await get(id);
+        if (!isPilot(config, owner) || owner.status === 'withdrawn') throw conflict('Artist account unavailable.');
+        checkIdentity(config,owner,JSON.parse(owner.draft));
+        await report(id,{ ...input, kind:'sale' },input.revision);
+      } else await validate(id,input);
+      try {
+        const checkout = await commissions.checkout(id,input.workId);
+        if (checkout) return checkout;
+      } catch (error) {
+        if (input.action !== 'sold' || !(error.status >= 500)) throw error;
+        return { ...await view(await get(id)), commissionUnavailable:true };
+      }
+      return view(await get(id));
+    }
     const app = await validate(id, input);
     const approval = await current(id);
+    if (input.action === 'status' && await db.prepare('SELECT 1 FROM artist_direct_sales WHERE app_id=?').get(id)) {
+      await commissions.refresh(id);
+      if (!approval?.agreed_at || JSON.parse(approval.agreement).version !== SELLER_VERSION) return view(await get(id));
+    }
     if (!approval?.agreed_at || JSON.parse(approval.agreement).version !== SELLER_VERSION ||
         !['submitted','published'].includes(app.status)) throw conflict('Approve and accept the current agreement before setting up payouts.');
     // Keep network requests outside the writer lock. Recheck the exact revision

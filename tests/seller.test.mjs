@@ -38,6 +38,7 @@ async function example(t, status = async () => ({state:'ready', chargesEnabled:t
   for (let i=0; i<3; i++) draft.works.push({ ...emptyWork(randomUUID()), title:'Test ' + i, story:'Test work.',
     medium:'Acrylic', height:'11', width:'13', units:'in', price:'1', availability:'available', seller:'artist',
     images:[await asset('work')], rights:true, commissionAckVersion:POLICY_VERSION });
+  Object.assign(draft.works[2], { seller:'gallery', galleryName:'Sample Gallery' });
   const rev = async () => (await intake.get(id)).revision;
   const approve = async (action='accept', clearance=true) => intake.review(id, {revision:await rev(),action,clearance,note:'Test clearance'});
   const seller = async (action, details={}) => intake.seller(id, {action,revision:await rev(),...details});
@@ -46,7 +47,7 @@ async function example(t, status = async () => ({state:'ready', chargesEnabled:t
   await assert.rejects(intake.save(id,await rev(),{...draft,profile:{...draft.profile,email:'other@example.test'}}), {status:403});
   await intake.save(id,await rev(),draft);
   await intake.submit(id,await rev());
-  return { id, db, intake, draft, rev, agree, approve, seller, live };
+  return { id, db, config, intake, draft, rev, agree, approve, seller, live };
 }
 
 test('approval, per-work agreement and Stripe readiness gate publication and issue separate private records', async t => {
@@ -123,6 +124,49 @@ test('notice starts at the request, does not reset, and expires only that work a
   assert.equal(sale.seller.directSales[0].fee,20);
   assert.equal((await intake.report(id,direct)).seller.directSales.length,1);
   assert.equal((await live()).works.length,1);
-  await intake.report(id,{kind:'withdrawal', key:randomUUID()});
-  assert.equal(await live(),null);
+  await assert.rejects(intake.report(id,{kind:'withdrawal', key:randomUUID()}),{status:409});
+  assert.equal((await live()).works.length,1);
+});
+
+test('a gallery sale during notice removes only that listing and preserves the 20% balance across checkout failures', async t => {
+  const { seller, approve, agree, draft, live, db, id, rev, intake } = await example(t);
+  await approve();
+  await agree();
+  await seller('status');
+  const workId=draft.works[2].id;
+  await seller('delist',{workId});
+  const key=randomUUID();
+  const sale={action:'sold',key,workId,revision:await rev(),salePrice:'100.01'};
+  for (const salePrice of ['0','0.02','100000.01','NaN','-50']) {
+    await assert.rejects(intake.seller(id,{...sale,salePrice}),{status:422});
+  }
+  assert.equal((await live()).works.length,3);
+  const updated=await intake.seller(id,sale);
+  assert.equal(updated.commissionUnavailable,true);
+  assert.equal(updated.seller.directSales[0].amount,10001);
+  assert.equal(updated.seller.directSales[0].fee,2000);
+  assert.equal(updated.seller.directSales[0].commission_status,'due');
+  assert.ok(updated.seller.delistings[0].removed_at);
+  assert.equal((await live()).works.length,2);
+  assert.equal((await intake.seller(id,sale)).seller.directSales.length,1);
+  await assert.rejects(seller('sold',{...sale,revision:await rev(),key:randomUUID()}),{status:409});
+  await assert.rejects(seller('commission',{workId:randomUUID()}),{status:404});
+  await assert.rejects(seller('commission',{workId}),{status:503});
+  assert.equal((await db.prepare("select count(*) as n from reports where kind='sale'").get()).n,1);
+});
+
+test('a prior agreement stays on file and cannot authorize new payout terms',async t=>{
+  const {seller,approve,agree,db,id,intake}=await example(t);
+  await approve();
+  const original=await agree();
+  const previous={...original.seller.agreement,version:'old',terms:['Prior fee assignment']};
+  await db.prepare('UPDATE artist_approvals SET agreement=? WHERE app_id=?').run(JSON.stringify(previous),id);
+  const review=await intake.view(await intake.get(id));
+  assert.equal(review.seller.agreedAt,null);
+  assert.equal(review.seller.needsRenewal,true);
+  await assert.rejects(seller('status'),{status:409});
+  assert.equal((await agree()).seller.agreement.version,SELLER_VERSION);
+  const history=await db.prepare('SELECT agreement FROM artist_approvals WHERE app_id=? AND superseded_at IS NOT NULL').get(id);
+  assert.deepEqual(JSON.parse(history.agreement),previous);
+  assert.equal((await seller('status')).status,'published');
 });

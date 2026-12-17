@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
+import { retrySettlements } from '../server/art-settlements.mjs';
+import { sandboxClient } from '../server/art-payouts.mjs';
 import { createStore } from '../server/store.mjs';
 import { createApp } from '../server/app.mjs';
 import { loadConfig } from '../server/config.mjs';
@@ -193,11 +195,11 @@ try {
   if (config.mobileVisit && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=4').get())) {
     throw new Error('Run the mobile visit migration before enabling the preview.');
   }
-  if (config.artStripe && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=5').get())) {
+  if (config.artStripe && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=10').get())) {
     throw new Error('Run the artwork checkout migration before enabling Stripe sandbox.');
   }
   if (config.artistPilot) {
-    if (!config.artStripe || !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=7').get())) {
+    if (!config.artStripe || !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=9').get())) {
       throw new Error('Complete the rehearsal migrations and configure Stripe test mode before enabling artist accounts.');
     }
     await artist.intake.expireDelistings();
@@ -227,8 +229,13 @@ server.listen(config.port, host, () => {
 const delistingTimer = config.artistPilot ? setInterval(async () => {
   try { if (await artist.intake.expireDelistings()) await publications.invalidate(); }
   catch { console.error('Unable to process scheduled artwork removals.'); }
-}, 600_000) : null;
+}, 30_000) : null;
 delistingTimer?.unref();
+if (config.artStripe) {
+  const stripe = sandboxClient(config.artStripe);
+  setInterval(() => retrySettlements(catalog.db, stripe)
+    .catch(() => console.error('Unable to check pending test transfers.')), 60_000).unref();
+}
 const queue = mailEnabled ? setInterval(() => {
   artist.outbox.pump().catch(() => console.error('The transactional email queue needs attention.'));
 }, 2000) : null;

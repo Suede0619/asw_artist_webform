@@ -7,7 +7,7 @@ export function catalogMarket(city) {
   return '';
 }
 
-export const POLICY_VERSION = '2026-12-16-v3';
+export const POLICY_VERSION = '2026-12-16-v4';
 export const COMMISSION = 20;
 export const SUBMISSION_RECEIPT = 'Thank you for sharing your work. We’ve received your submission. Our team will review it and decide which artists and works to feature.';
 export const MIN_EDGE = 1080;
@@ -120,6 +120,7 @@ function validSize(value) {
 export function checkDraft(draft, { publishing = false, checkEmail = true, policyVersion = POLICY_VERSION } = {}) {
   // Only staff publishing an existing submission can use a previous disclosure.
   const legacy = publishing && ['2026-11-23', '2026-11-23-v2'].includes(policyVersion);
+  const disclosure = publishing && policyVersion === '2026-12-16-v3' ? policyVersion : POLICY_VERSION;
   const issues = {};
   const need = (path, value, note) => { if (!value) issues[path] = note; };
   const { profile: p, works, permissions } = draft;
@@ -156,7 +157,7 @@ export function checkDraft(draft, { publishing = false, checkEmail = true, polic
     need(key + 'availability', w.availability === 'available', 'Confirm the work is currently available.');
     need(key + 'seller', w.seller, 'Choose who handles this sale.');
     if (w.seller === 'gallery') need(key + 'galleryName', w.galleryName.trim(), 'Enter the representing gallery.');
-    if (!legacy) need(key + 'commissionAckVersion', w.commissionAckVersion === POLICY_VERSION,
+    if (!legacy) need(key + 'commissionAckVersion', w.commissionAckVersion === disclosure,
       'Confirm you’ve read the commission and delisting terms for this work.');
     need(key + 'images', w.images.length, 'Add a photo of this work.');
     for (const [index, media] of w.images.entries()) {

@@ -26,7 +26,7 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
     }))}));
   const app=express();
   const router=express.Router();
-  let session, stripeFields, stripeKey, sessionCount=0;
+  let session, stripeFields, stripeKey, sessionCount=0, transfers=0;
   const identity=async req=>{
     const id=req.get('X-Fixture-Member');
     return id ? {id,email:id+'@example.test'} : null;
@@ -49,6 +49,17 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
       return Response.json(session);
     }
     if(name==='checkout/sessions/'+session?.id) return Response.json(session);
+    if(name==='charges/ch_fixture') return Response.json({id:'ch_fixture',paid:true,livemode:false,currency:'usd',
+      payment_intent:'pi_fixture',amount:10803,balance_transaction:{currency:'usd',amount:10803,fee:343,net:10460}});
+    if(name==='transfers') {
+      transfers++;
+      assert.equal(options.headers['Idempotency-Key'],'asw-art-credit-'+session.metadata.art_order);
+      assert.equal(options.body.get('source_transaction'),'ch_fixture');
+      assert.equal(options.body.get('amount'),'8459');
+      assert.equal(options.body.get('destination'),'acct_fixture');
+      return Response.json({id:'tr_test',source_transaction:'ch_fixture',destination:'acct_fixture',amount:8459,
+        currency:'usd',livemode:false,metadata:{art_order:session.metadata.art_order}});
+    }
     throw new Error('Unexpected provider call '+name);
   }
   const feed=createPublicationFeed(db,{sandbox:true});
@@ -80,9 +91,12 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
   assert.equal((checkout.ok?competing:checkout).status,409);
   assert.equal(successful.status,200,await successful.clone().text());
   assert.deepEqual(await successful.json(),{url:'https://checkout.stripe.com/test',amount:10003,fee:2001,artist:8002});
-  assert.equal(stripeFields.get('payment_intent_data[application_fee_amount]'),'2001');
+  assert.equal(stripeFields.get('automatic_tax[enabled]'),'true');
+  assert.equal(stripeFields.get('line_items[0][price_data][tax_behavior]'),'exclusive');
+  assert.equal(stripeFields.get('billing_address_collection'),'required');
+  assert.equal(stripeFields.get('payment_intent_data[application_fee_amount]'),null);
   assert.equal(stripeFields.get('allowed_payment_method_types[0]'),'card');
-  assert.equal(stripeFields.get('payment_intent_data[transfer_data][destination]'),'acct_fixture');
+  assert.equal(stripeFields.get('payment_intent_data[transfer_data][destination]'),null);
   assert.match(stripeKey,/^asw-art-sandbox-/);
   assert.match(stripeFields.get('success_url'),/\/santa-fe\/artists\/example-artist\/[^/]+\?order=[a-f0-9-]+&checkout=returned$/);
   const returnPath='/return/'+session.metadata.art_order;
@@ -90,7 +104,13 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
   assert.equal((await (await request(returnPath,winner)).json()).state,'reserved');
   const webhook=(signature,body)=>fetch(origin+'/webhook',{method:'POST',
     headers:{'Content-Type':'application/json','Stripe-Signature':signature},body});
-  const paid={...session,status:'complete',payment_status:'paid',amount_total:10003,currency:'usd'};
+  const paid={...session,status:'complete',payment_status:'paid',amount_total:10803,amount_subtotal:10003,currency:'usd',
+    automatic_tax:{status:'complete'},total_details:{amount_tax:800},payment_intent:{id:'pi_fixture',latest_charge:'ch_fixture'}};
+  session={...paid,amount_total:10003};
+  assert.equal((await (await request(returnPath,winner)).json()).state,'reserved');
+  session={...paid,automatic_tax:{status:'failed'}};
+  assert.equal((await (await request(returnPath,winner)).json()).state,'reserved');
+  session=paid;
   const event=JSON.stringify({livemode:false,type:'checkout.session.completed',data:{object:paid}});
   assert.equal((await webhook('invalid',event)).status,400);
   const time=Math.floor(Date.now()/1000);
@@ -99,6 +119,11 @@ test('artwork checkout reserves one work, splits the approved price and reconcil
   const orders=await (await request('/orders',winner)).json();
   assert.equal(orders.length,1);
   assert.equal(orders[0].state,'paid');
+  assert.equal(orders[0].tax,800);
+  assert.equal(orders[0].total,10803);
+  assert.equal(transfers,1);
+  assert.equal((await db.prepare('SELECT transfer_id FROM art_settlements').get()).transfer_id,'tr_test');
+  assert.equal((await (await request(returnPath,winner)).json()).total,10803);
   assert.deepEqual(await (await request('/orders','seller')).json(),[]);
   assert.equal(feed.read()[0].works[0].availability,'sold');
   assert.equal((await (await request('/availability/example-artist/'+work,null)).json()).state,'sold');

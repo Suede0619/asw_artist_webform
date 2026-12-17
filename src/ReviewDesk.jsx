@@ -96,12 +96,13 @@ function ApplicationReview({ item, close, change }) {
       <h3>Sandbox seller setup</h3>
       <dl className="summary-list">
         <dt>Approved</dt><dd>{dateText(item.seller.acceptedAt)}</dd>
-        <dt>Agreement</dt><dd>{item.seller.agreedAt ? dateText(item.seller.agreedAt) + ' · ' + item.seller.agreement.version : 'Pending'}</dd>
+        <dt>Agreement</dt><dd>{item.seller.needsRenewal ? 'Updated terms pending' : item.seller.agreedAt ? dateText(item.seller.agreedAt) + ' · ' + item.seller.agreement.version : 'Pending'}</dd>
         <dt>Stripe payouts ready</dt><dd>{dateText(item.seller.readyAt)}</dd>
       </dl>
       {item.seller.agreement && <ul>{item.seller.agreement.works.map(w => <li key={w.id}>{w.title} · Agreement accepted · ${(w.amount / 100).toFixed(2)}</li>)}</ul>}
       {item.seller.delistings.map(d => <p key={d.work_id}>{d.title} · {d.removed_at ? 'Removed ' + dateText(d.removed_at) : 'Delisting due ' + dateText(d.due_at)}</p>)}
-      {item.seller.directSales.map(s => <p key={s.work_id}>{s.title} · Off-site sale ${(s.amount / 100).toFixed(2)} · ${(s.fee / 100).toFixed(2)} commission for manual reconciliation</p>)}
+      {item.seller.directSales.map(s => <p key={s.work_id}>{s.title} · Off-site sale ${(s.amount / 100).toFixed(2)} · ${(s.fee / 100).toFixed(2)} commission {s.commission_status === 'paid'
+        ? 'paid ' + dateText(s.paid_at) : s.commission_status === 'below_minimum' ? 'due · Below Stripe’s payment minimum' : 'due'}</p>)}
     </section>}
     <div className="review-block">
       <h3>Permissions</h3>
@@ -133,7 +134,8 @@ function ApplicationReview({ item, close, change }) {
       <h3>Stripe sandbox orders</h3>
       <ul>{item.sandboxOrders.map(order=><li key={order.id}>
         {order.title} · {order.id.slice(0,8).toUpperCase()} · {order.state} ·
-        {' $'+(order.amount/100).toFixed(2)+' total · $'+(order.fee/100).toFixed(2)+' commission'}
+        {' $'+(order.amount/100).toFixed(2)+' artwork · $'+(order.fee/100).toFixed(2)+' commission'}
+        {Number.isInteger(order.tax) && ' · $'+(order.tax/100).toFixed(2)+' tax · $'+((order.amount+order.tax)/100).toFixed(2)+' total'}
       </li>)}</ul>
     </div>}
     {item.reports.length > 0 && <div className="review-block">

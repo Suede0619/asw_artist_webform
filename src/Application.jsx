@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { checkDraft, COMMISSION, POLICY_VERSION, emptyWork, MAX_WORKS, MAX_WORK_IMAGES, MIN_WORKS, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
+import { NOTICE_DAYS } from '../shared/seller.mjs';
 import { request } from './api.mjs';
 import { PhotoCard, PhotoPicker } from './PhotoField.jsx';
 import { SellerDashboard, sellerStatus } from './SellerDashboard.jsx';
@@ -122,9 +123,10 @@ function WorkCard({ work, applicationId, index, count, active, toggle, edit, rem
       ]} />}
       <section className="listing-terms" aria-labelledby={prefix + 'terms'}>
         <h4 id={prefix + 'terms'}>Listing terms for this work</h4>
-        <p>ArtSouthwest earns a <strong>{COMMISSION}% commission</strong> if this work sells <strong>while listed</strong>. This applies whether the buyer purchases it on our site, directly from you or through a participating gallery, even if you find the buyer yourself.</p>
-        <p><strong>Delisting requires 90 days’ notice.</strong> The 90 days start when we receive your request to delist this work. It stays listed and the commission still applies during that time. If it sells, report the sale right away.</p>
-        <p>If a gallery represents this work, we’ll agree with you and the gallery on how to share the commission before we list it.</p>
+        <p>ArtSouthwest earns a <strong>{COMMISSION}% commission</strong> if this work sells <strong>while listed</strong>. The same rate applies to sales on the site, through a gallery or directly from you, even if you find the buyer yourself. Gallery fees are separate.</p>
+        <p>For sales on the site, you receive {100 - COMMISSION}% of the artwork price plus tax collected at checkout, less processing fees. You’re responsible for remitting the tax.</p>
+        <p>For a direct or gallery sale, report the final artwork price and pay the {COMMISSION}% commission when you mark the work sold.</p>
+        <p>Removing an unsold work takes <strong>{NOTICE_DAYS} days</strong> from the day ArtSouthwest receives your request. The work stays listed and the {COMMISSION}% commission remains in effect during that time.</p>
         <p>You’ll review the seller agreement separately before we list your work.</p>
         <Check id={prefix + 'commissionAckVersion'} label="I’ve read the commission and delisting terms for this work."
           checked={work.commissionAckVersion === POLICY_VERSION} error={issues[prefix + 'commissionAckVersion']}
@@ -378,7 +380,6 @@ function SubmissionStatus({ application, update }) {
   const [kind, setKind] = useState('');
   const [note, setNote] = useState('');
   const [workId, setWork] = useState('');
-  const [salePrice, setSalePrice] = useState('');
   const pilot = application.artistPilot;
   const [feedback, setFeedback] = useState('');
   const [savedLink, setSavedLink] = useState('');
@@ -392,7 +393,7 @@ function SubmissionStatus({ application, update }) {
     setBusy(true);
     setError(null);
     try {
-      const result = await request('/application/report', 'POST', { key: reportKey, kind, note, workId, ...(pilot && kind === 'sale' ? { salePrice } : {}) }, application.id);
+      const result = await request('/application/report', 'POST', { key: reportKey, kind, note, workId }, application.id);
       update(result);
       setFeedback(kind === 'sale' ? 'We updated the availability of that work.' : kind === 'withdrawal'
         ? 'Your submission has been withdrawn.' : 'We received your correction request.');
@@ -463,7 +464,6 @@ function SubmissionStatus({ application, update }) {
   }
   function chooseAction(action) {
     setKind(action);
-    setSalePrice('');
     setNote('');
     setWork('');
     setFeedback('');
@@ -472,8 +472,14 @@ function SubmissionStatus({ application, update }) {
   }
   const current = application.draft.works.filter((work) => work.availability === 'available');
   const saleOptions = new Map([...application.publishedWorks, ...current].map(({ id, title }) => [id, title]));
+  let withdrawalBlocked = false;
   if (pilot) {
     const { orders, directSales, delistings } = application.seller;
+    // A listed work must use the dashboard's sale and payment flow, even during an edit.
+    const paid = new Set(orders.filter(o => o.state === 'paid').map(o => o.work_id));
+    withdrawalBlocked = application.publishedWorks.some(w => !paid.has(w.id)) ||
+      directSales.some(sale => sale.commission_status !== 'paid');
+    for (const item of application.publishedWorks) saleOptions.delete(item.id);
     for (const item of [...orders, ...directSales, ...delistings.filter(d => d.removed_at)]) saleOptions.delete(item.work_id);
   }
   const title = { withdrawn: 'Submission withdrawn', published: 'Your profile is published',
@@ -482,11 +488,11 @@ function SubmissionStatus({ application, update }) {
   const withdrawn = application.status === 'withdrawn';
   const actions = [
     ...(saleOptions.size && application.status !== 'draft' ? [{ kind: 'sale', title: 'Report a sold work',
-      description: 'Mark the work sold and remove it from your public gallery if it’s listed.', button: 'Mark work sold' }] : []),
+      description: pilot ? 'Tell us if a work sold before we listed it.' : 'Mark the work sold and remove it from your public gallery if it’s listed.', button: 'Mark work sold' }] : []),
     ...(application.status !== 'draft' ? [{ kind: 'correction', title: 'Request a correction',
       description: 'Tell the review team what needs to change, such as a price or a credit.', button: 'Send correction request' }] : []),
-    { kind: 'withdrawal', title: 'Withdraw my submission',
-      description: 'Close this submission and remove any published profile and artwork.', button: 'Withdraw submission' },
+    ...(!withdrawalBlocked ? [{ kind: 'withdrawal', title: 'Withdraw my submission',
+      description: 'Close this submission and remove any published profile and artwork.', button: 'Withdraw submission' }] : []),
   ];
   const receipt = application.draft.permissions.publicUse ? SUBMISSION_RECEIPT :
     'Thank you for sharing your work. We need your permission before we can publish it.';
@@ -542,10 +548,7 @@ function SubmissionStatus({ application, update }) {
           <div id={'report-' + item.kind}>
             {kind === item.kind && <form className="stack compact submission-report" onSubmit={send}>
               {kind === 'sale' && <Select id="report-work" label="Which work sold?" value={workId} required
-                options={[['', 'Choose a work'], ...saleOptions]} onChange={(event) => { setWork(event.target.value); setSalePrice(''); }} />}
-              {pilot && kind === 'sale' && application.publishedWorks.some(work => work.id === workId) &&
-                <Field id="sale-price" label="Final artwork price (USD)" hint="Exclude shipping and sales tax." inputMode="decimal"
-                  required maxLength={20} value={salePrice} onChange={event => setSalePrice(event.target.value)} />}
+                options={[['', 'Choose a work'], ...saleOptions]} onChange={(event) => setWork(event.target.value)} />}
               <TextArea id="report-note" label={kind === 'correction' ? 'What needs to change?' : 'Note (optional)'}
                 maxLength={1200} rows={3} required={kind === 'correction'} value={note} onChange={(event) => setNote(event.target.value)} />
               <div className="actions">
@@ -556,6 +559,7 @@ function SubmissionStatus({ application, update }) {
           </div>
         </li>)}
       </ul>
+      {withdrawalBlocked && <p className="field-hint">You can withdraw your submission once all listings have ended and you’ve paid any outstanding commissions.</p>}
     </section>}
     <ErrorBox error={error} />
     <div className="actions next-actions">{pilot && <span className="field-hint">Signed in as {application.email}</span>}

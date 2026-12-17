@@ -1,3 +1,4 @@
+import { settledOrder, verifyCredit } from './art-settlements.mjs';
 import { IntakeError } from './errors.mjs';
 
 const accountPattern=/^acct_[a-zA-Z0-9]+$/;
@@ -56,13 +57,15 @@ const amountAt=rows=>rows?.find(item=>item.currency==='usd')?.amount??null;
 const infoOf=entry=>entry.visitor_id.startsWith('pilot-test:')?'test':'hosted';
 const orderForArtist=row=>({
   id:row.id,workId:row.work_id,title:row.title,amount:row.amount,fee:row.fee,
-  artist:row.amount-row.fee,state:row.state,createdAt:row.created_at,
+  artist:row.amount-row.fee,tax:row.tax,total:row.tax==null?null:row.amount+row.tax,state:row.state,createdAt:row.created_at,
   processingFee:null,platformNet:null,transferred:null,verified:false,
 });
 
 async function paymentDetail(stripe,row) {
   const receipt=orderForArtist(row);
   if (row.state!=='paid'||!checkoutPattern.test(row.checkout_id)) return receipt;
+  if (row.order_id) return verifyCredit(stripe,row,receipt);
+  // Older orders used destination charges and the platform paid processing.
   // Verify each side independently; the platform charge's net excludes processor fees
   // but still includes the seller's share. The destination charge proves their credit.
   const session=await stripe('checkout/sessions/'+row.checkout_id+'?expand[]=payment_intent');
@@ -101,7 +104,7 @@ export function createArtistPayouts({db,config,fetcher=fetch}) {
     if (!entry) return {...off,state:'not_started'};
     const mode=infoOf(entry);
     if (!accountPattern.test(entry.stripe_account)) return off;
-    const rows=await db.prepare('SELECT * FROM art_sandbox_orders WHERE application_id=? ORDER BY created_at DESC LIMIT 50').all(appId);
+    const rows=await db.prepare(settledOrder+' WHERE o.application_id=? ORDER BY o.created_at DESC LIMIT 50').all(appId);
     const orders=rows.map(orderForArtist);
     const [account,balance]=await Promise.all([
       stripe('accounts/'+entry.stripe_account).catch(()=>null),

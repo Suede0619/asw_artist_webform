@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { AGREEMENT, SELLER_VERSION } from '../shared/seller.mjs';
 
 const exampleImage = (width) => sharp({ create: {
   width, height: 720, channels: 3, background: '#bf8572',
@@ -68,6 +69,105 @@ test('the artist account sun stays beside the name at phone and desktop sizes', 
         Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 1;
     })).toBe(true);
   }
+});
+
+test('the seller dashboard shows each approval once and handles a sale during the waiting period', async ({ page }) => {
+  const now = Date.now();
+  const works = ['Blue Mesa', 'West Gate', 'Mesa at Noon'].map((title, i) => ({
+    id: randomUUID(), title, seller: i === 0 ? 'gallery' : 'artist', galleryName: 'Fictional Gallery',
+    availability: 'available', images: [{ id: randomUUID(), alt: title }], price: '1.00',
+  }));
+  const seller = { acceptedAt: now, orders: [], directSales: [], delistings: [] };
+  const application = { id: randomUUID(), reference: 'TEST', artistPilot: true, status: 'submitted', revision: 1,
+    email: 'seller@example.test', draft: { works, permissions: { publicUse: true } }, publishedWorks: [], seller };
+  const inputs = [];
+  await page.route('**/api/application', route => route.fulfill({ json: { ...application, stripe: undefined } }));
+  const photo = await exampleImage(720);
+  await page.route('**/api/application/assets/*', route => route.fulfill({ body: photo, contentType: 'image/jpeg' }));
+  await page.route('**/api/application/seller', route => {
+    const input = route.request().postDataJSON();
+    inputs.push(input);
+    if (input.action === 'agree') {
+      seller.agreedAt = now;
+      seller.agreement = { terms: AGREEMENT, version: SELLER_VERSION, works: works.map(w => ({ ...w, amount: 100 })) };
+      application.status = 'published';
+      application.publishedWorks = works.map(w => ({ ...w, amount: 100, catalogUrl: '/works/' + w.id }));
+      seller.orders.push({ id: randomUUID(), title: works[2].title, work_id: works[2].id,
+        state: 'paid', amount: 100, fee: 20, tax: 8 });
+      application.stripe = { state: 'ready', orders: [{ ...seller.orders[0], verified: true, total: 108,
+        availability: 'pending', processingFee: 33, transferred: 55, platformNet: 20 }] };
+    }
+    if (input.action === 'delist') seller.delistings.push({
+      work_id: input.workId, requested_at: now, due_at: now + 90 * 86400000,
+    });
+    if (input.action === 'sold') {
+      application.publishedWorks = application.publishedWorks.filter(w => w.id !== input.workId);
+      if (input.workId === works[0].id) {
+        seller.directSales.push({ title: works[0].title, work_id: input.workId, amount: 100, fee: 20,
+          reported_at: now, commission_status: 'below_minimum', commission_total: 20 });
+      } else {
+        seller.directSales.push({ title: works[1].title, work_id: input.workId, amount: 2500, fee: 500, reported_at: now });
+        const group = randomUUID();
+        for (const sale of seller.directSales) Object.assign(sale, { commission_status: 'due', commission_total: 520, commission_group: group });
+        return route.fulfill({ json: { url: '/apply?manage=1&commission=canceled' } });
+      }
+    }
+    if (input.action === 'commission') {
+      return route.fulfill({ json: { url: '/apply?manage=1&commission=returned' } });
+    }
+    if (input.action === 'status' && inputs.some(call => call.action === 'commission')) {
+      for (const sale of seller.directSales) Object.assign(sale, { commission_status: 'paid', paid_at: now });
+    }
+    return route.fulfill({ json: application });
+  });
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.goto('/apply?manage=1');
+  await expect(page.getByRole('group', { name: 'Approved works' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your artwork' })).toHaveCount(0);
+  await expect(page.locator('.seller-item')).toHaveCount(3);
+  await expect(page.getByText(/Any gallery fees are separate/)).toBeVisible();
+  const accept = page.getByRole('button', { name: 'Accept seller agreement' });
+  await accept.click();
+  expect(inputs).toHaveLength(0);
+  for (const checkbox of await page.getByRole('checkbox').all()) await checkbox.check();
+  await accept.click();
+  const button = name => page.getByRole('button', { name });
+  await expect(button('Delist / Sold · Blue Mesa')).toBeVisible();
+  expect(inputs[0]).toMatchObject({ action: 'agree', version: SELLER_VERSION, works: works.map(w => w.id) });
+  await expect(button('Report a sold work')).toHaveCount(0);
+  await expect(button('Withdraw my submission')).toHaveCount(0);
+  await expect(button('Delist / Sold · Mesa at Noon')).toHaveCount(0);
+  await expect(page.getByText('$1.08')).toBeVisible();
+  await expect(page.getByText('$0.55 · pending')).toBeVisible();
+  await button('Delist / Not sold · Blue Mesa').click();
+  await button('Confirm delisting request').click();
+  await expect(page.getByText(/Request received/)).toBeVisible();
+  await expect(button('Delist / Not sold · Blue Mesa')).toHaveCount(0);
+  await button('Delist / Sold · Blue Mesa').click();
+  const price = page.getByLabel('Final artwork price (USD)');
+  await price.fill('0.01');
+  await expect(button('Report sale')).toBeDisabled();
+  await price.fill('1.00');
+  await expect(page.getByText(/until commissions reach Stripe/)).toBeVisible();
+  await button('Report sale').click();
+  await expect(page.getByText(/\$0.20 outstanding/)).toBeVisible();
+  expect(inputs.at(-1)).toMatchObject({ action: 'sold', workId: works[0].id, salePrice: '1.00', key: expect.any(String) });
+  await button('Delist / Sold · West Gate').click();
+  await price.fill('25');
+  await expect(button('Report sale and pay $5.20')).toBeVisible();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await button('Report sale and pay $5.20').click();
+  await expect(page.getByText(/You canceled checkout/)).toBeVisible();
+  await expect(button('Withdraw my submission')).toHaveCount(0);
+  await expect(button('Pay $5.20 with Stripe')).toHaveCount(1);
+  await button('Pay $5.20 with Stripe').click();
+  await expect(page.getByText(/Paid \$5.20 through Stripe/)).toBeVisible();
+  await expect(button('Withdraw my submission')).toBeVisible();
+  await expect(button('Pay $5.20 with Stripe')).toHaveCount(0);
+  expect(inputs.slice(-4).map(call => call.action)).toEqual(['sold', 'status', 'commission', 'status']);
 });
 
 test('desktop invitation and callback make the correct offer and save the request', async ({ page }) => {
@@ -236,8 +336,9 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       const terms = work.getByRole('region', { name: 'Listing terms for this work' });
       await expect(terms).toContainText('20% commission if this work sells while listed');
       await expect(terms).toContainText('even if you find the buyer yourself');
-      await expect(terms).toContainText('90 days start when we receive your request');
-      await expect(terms).toContainText('how to share the commission before we list it');
+      await expect(terms).toContainText('90 days from the day ArtSouthwest receives your request');
+      await expect(terms).toContainText('Gallery fees are separate');
+      await expect(terms).toContainText('80% of the artwork price plus tax collected at checkout, less processing fees');
       const read = terms.getByRole('checkbox');
       await expect(read).not.toBeChecked();
       await read.check();

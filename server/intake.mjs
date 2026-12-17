@@ -81,13 +81,13 @@ async function replacePublication(db, app, projection, now) {
   }
 }
 
-export function createIntake(db, config, { payouts } = {}) {
+export function createIntake(db, config, { payouts, commissions } = {}) {
   const findApp = db.prepare('SELECT * FROM applications WHERE id=?');
   const findEmail = db.prepare('SELECT * FROM applications WHERE lower(email)=lower(?)');
   const assets = db.prepare('SELECT id,role,width,height,bytes FROM assets WHERE app_id=? ORDER BY created_at');
   const publication = db.prepare('SELECT * FROM publications WHERE app_id=?');
 
-  const sellers = createSellerService({ db, config, get, view, publication, replacePublication, publish, activity, versionRecord, payouts });
+  const sellers = createSellerService({ db, config, get, view, publication, replacePublication, publish, activity, versionRecord, payouts, commissions, report });
 
   async function get(id) {
     const app = await findApp.get(id);
@@ -116,7 +116,7 @@ export function createIntake(db, config, { payouts } = {}) {
       catalogUrl,
       emailVerified: Boolean(app.email),
       payoutSetupUrl: !pilot && catalogUrl && app.email && config.artStripe ? new URL('/saved',config.catalogOrigin).href : null,
-      publishedWorks: profile ? profile.works.map(({ id, title }) => ({ id, title, catalogUrl:catalogUrl+'/'+id })) : [],
+      publishedWorks: profile ? profile.works.map(({ id, title, price }) => ({ id, title, ...(pilot ? { amount:price?.amountMinor } : {}), catalogUrl:catalogUrl+'/'+id })) : [],
     };
   }
 
@@ -284,7 +284,7 @@ export function createIntake(db, config, { payouts } = {}) {
     });
   }
 
-  function report(id, { key, kind, workId, salePrice, note = '' }) {
+  function report(id, { key, kind, workId, salePrice, note = '' }, saleRevision) {
     return db.transaction(async () => {
       const app = await get(id);
       if (await db.prepare('SELECT 1 FROM reports WHERE app_id=? AND request_key=?').get(id, key)) return view(app);
@@ -295,6 +295,12 @@ export function createIntake(db, config, { payouts } = {}) {
       const now = Date.now();
       const draft = JSON.parse(app.draft);
       const live = await publication.get(id);
+      if (saleRevision !== undefined) {
+        blockedIfStale(app, saleRevision);
+        if (!live || !JSON.parse(live.data).works.some(work => work.id === workId)) {
+          throw new IntakeError(409, 'Only a listed work can be sold through your dashboard.');
+        }
+      }
       if (kind === 'sale') {
         const work = draft.works.find((item) => item.id === workId);
         const publicWork = live && JSON.parse(live.data).works.some((item) => item.id === workId);
@@ -310,7 +316,17 @@ export function createIntake(db, config, { payouts } = {}) {
       let status = app.status;
       if (kind === 'withdrawal') {
         status = 'withdrawn';
-        if (isPilot(config,app)) await sellers.supersede(id, now);
+        if (isPilot(config,app)) {
+          const { orders, directSales } = await sellers.summary(app);
+          const sold = new Set(orders.filter(o => o.state === 'paid').map(o => o.work_id));
+          if (live && JSON.parse(live.data).works.some(w => !sold.has(w.id))) {
+            throw new IntakeError(409, 'Delist your remaining works before withdrawing your profile.');
+          }
+          if (directSales.some(s => s.commission_status !== 'paid')) {
+            throw new IntakeError(409, 'Resolve outstanding commissions with ArtSouthwest before withdrawing your profile.');
+          }
+          await sellers.supersede(id, now);
+        }
         await db.prepare('DELETE FROM publications WHERE app_id=?').run(id);
       }
       await db.prepare('UPDATE applications SET status=?,revision=revision+1,draft=?,updated_at=? WHERE id=?')
@@ -454,8 +470,8 @@ export function createIntake(db, config, { payouts } = {}) {
 
   async function detail(id) {
     const app = await get(id);
-    const sandboxOrders=config.artStripe ? await db.prepare(`SELECT id,title,state,amount,fee,created_at FROM art_sandbox_orders
-      WHERE application_id=? ORDER BY created_at DESC LIMIT 50`).all(id) : null;
+    const sandboxOrders=config.artStripe ? await db.prepare(`SELECT o.id,o.title,o.state,o.amount,o.fee,o.created_at,s.tax FROM art_sandbox_orders o LEFT JOIN art_settlements s ON s.order_id=o.id
+      WHERE o.application_id=? ORDER BY o.created_at DESC LIMIT 50`).all(id) : null;
     return {
       ...await view(app),
       sandboxOrders,

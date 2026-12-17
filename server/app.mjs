@@ -205,8 +205,10 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
   });
   if (config.artistPilot) {
     api.post('/application/seller', async (req, res) => {
-      const result = await intake.seller(await writableArtist(req),req.body);
-      await updatePublications();
+      const id = await writableArtist(req);
+      await requireRate(req,'artist-seller',60);
+      const result = await intake.seller(id,req.body);
+      if (req.body.action !== 'commission') await updatePublications();
       res.json(result);
     });
     if (config.previewCatalog) installPilotPreview({api,reviewer,intake,config});

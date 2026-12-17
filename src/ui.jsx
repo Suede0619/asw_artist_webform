@@ -67,10 +67,10 @@ export function Select({ options, value, onChange, ...props }) {
   }</Field>;
 }
 
-export function Check({ id, label, checked, change, error, required = false }) {
+export function Check({ id, label, checked, change, error, required = false, form }) {
   return <div className="check-field">
     <label htmlFor={id} className="check">
-      <input id={id} type="checkbox" checked={checked} onChange={(event) => change(event.target.checked)} required={required}
+      <input id={id} type="checkbox" form={form} checked={checked} onChange={(event) => change(event.target.checked)} required={required}
         aria-invalid={error ? true : undefined} aria-describedby={error ? id + '-error' : undefined} />
       <span>{label}</span>
     </label>

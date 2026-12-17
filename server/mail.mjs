@@ -243,9 +243,9 @@ export async function queueSellerNotice(db,config,app,now,kind) {
     accepted:['Your work was selected', 'Our editors have selected your work. Open your dashboard to review the seller agreement for each piece. Then set up your test payouts. Your work will appear in the catalog once setup is complete.'],
     agreement:['Your seller agreement is recorded','We saved the agreement for the works you selected. Complete your Stripe setup from your dashboard. Please use test information only.'],
     ready:['Your test payout account is ready','Stripe has confirmed that your test account can receive payments. You can check sales and payout status on your artist dashboard.'],
-    delisting:['We received your delisting request','Your 90-day notice period has started. Check the effective date in your dashboard. If the piece sells during this time, please report it immediately.'],
+    delisting:['We received your delisting request','The 90-day waiting period started when we received your request. The 20% commission applies throughout. Your dashboard shows the removal date. If the piece sells, choose Delist / Sold to pay the commission.'],
     delisted:['Your listing has ended','The notice period is complete. We removed the work from the catalog.'],
-    sale:['We recorded your sale','We updated the availability of the work. Your dashboard shows the sale amount and commission.'],
+    sale:['We recorded your sale','We removed the sold work from the catalog. Your dashboard shows the sale price, commission and payment status.'],
   }[kind];
   if (!copy) throw new Error('Unknown seller notification');
   const profile=JSON.parse(app.draft).profile;
@@ -255,7 +255,7 @@ export async function queueSellerNotice(db,config,app,now,kind) {
   return queuePilotMessage(db,config,app.id,kind,app.revision,draftLinkRecipient(app),copy[0],text,now);
 }
 
-export async function queueSaleNotice(db,config,{applicationId,orderId,title,amount,fee,buyerEmail},now) {
+export async function queueSaleNotice(db,config,{applicationId,orderId,title,amount,fee,tax=0,buyerEmail},now) {
   if (!config.artistPilot) return;
   const app=await db.prepare("SELECT id,email FROM applications WHERE id=? AND campaign='artist-pilot'").get(applicationId);
   if (!app) return;
@@ -263,9 +263,9 @@ export async function queueSaleNotice(db,config,{applicationId,orderId,title,amo
   const reference=orderId.slice(0,8).toUpperCase();
   const heading='“'+title+'” · Order '+reference;
   await queuePilotMessage(db,config,app.id,'order_sale',orderId,app.email,'Your artwork sold · '+reference,
-    heading+'\n\nArtwork price '+price(amount)+'\nArtSouthwest commission '+price(fee)+'\nArtist share '+price(amount-fee)+
-    '\n\nWe marked this piece sold. Check your dashboard for the current Stripe balance and payout status.\n'+artistHome(config),now);
+    heading+'\n\nArtwork price '+price(amount)+'\nArtSouthwest commission '+price(fee)+'\nArtist share before processing fees '+price(amount-fee)+'\nTax collected for you '+price(tax)+
+    '\n\nStripe deducts processing fees from your share. You are responsible for remitting the tax. Check your dashboard for the exact transfer.\n'+artistHome(config),now);
   await queuePilotMessage(db,config,app.id,'order_receipt',orderId,cleanEmail.safeParse(buyerEmail).data,'Your order receipt · '+reference,
-    heading+'\n\nThank you for trying ArtSouthwest. Stripe confirmed your test payment of '+price(amount)+
-    '. This rehearsal does not include shipping, tax or a physical delivery.',now);
+    heading+'\n\nThank you for trying ArtSouthwest. Stripe confirmed your test payment of '+price(amount+tax)+
+    '.\nArtwork price '+price(amount)+'\nTax '+price(tax)+'\nNo shipping or physical delivery is included in this test.',now);
 }
