@@ -141,9 +141,22 @@ test('the seller dashboard shows each approval once and handles a sale during th
   await expect(page.getByText('$0.55 · pending')).toBeVisible();
   await button('Delist / Not sold · Blue Mesa').click();
   await button('Confirm delisting request').click();
-  await expect(page.getByText(/Request received/)).toBeVisible();
+  const notice = page.getByText(/Request received/);
+  await expect(notice).toBeVisible();
   await expect(button('Delist / Not sold · Blue Mesa')).toHaveCount(0);
-  await button('Delist / Sold · Blue Mesa').click();
+  const sold = button('Delist / Sold · Blue Mesa');
+  const correction = button('Request a correction');
+  const hint = page.getByText(/Tell the review team what needs to change/);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(sold).toHaveCSS('font-weight', '400');
+    await expect(correction).toHaveCSS('font-weight', '400');
+    const [message, delist, request, help] = await Promise.all(
+      [notice, sold, correction, hint].map(element => element.boundingBox()));
+    expect(delist.y - (message.y + message.height)).toBeGreaterThanOrEqual(8);
+    expect(help.y - (request.y + request.height)).toBeGreaterThanOrEqual(8);
+  }
+  await sold.click();
   const price = page.getByLabel('Final artwork price (USD)');
   await price.fill('0.01');
   await expect(button('Report sale')).toBeDisabled();

@@ -7,6 +7,7 @@
 .seller-item { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; gap: .35rem 1rem; margin-top: .9rem; padding-top: .675rem; border-top: 1px solid var(--rule); }
 .seller-item img { grid-row: 1 / 3; height: 76px; object-fit: contain; background: var(--paper); }
 .seller-item > div { grid-column: 2; min-width: 0; }
+.listing-options > .actions:first-child { margin-top: .4rem; }
 .seller-item .listing-action { padding: .75rem 1rem; background: var(--paper); }
 .listing-action input { max-width: 14rem; min-width: 0; }
 .commission-group { border-top: 1px solid var(--rule); padding-block: .8rem; }

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 async function expectControl(control) {
   await expect(control).toBeVisible();
   await expect(control).toHaveCSS('border-radius', '0px');
+  await expect(control).toHaveCSS('font-weight', '400');
   await expect(control).toHaveCSS('border-top-style', 'solid');
   await expect(control).toHaveCSS('text-decoration-line', 'none');
   expect(await control.evaluate(el => {
