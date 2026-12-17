@@ -30,10 +30,10 @@ async function example(t, status = async () => ({state:'ready', chargesEnabled:t
     const image = { id:randomUUID(), credit:'Test credit', alt:'Test sample' };
     await db.prepare(`INSERT INTO assets(id,app_id,request_key,role,format,width,height,bytes,created_at)
       VALUES(?,?,?,?,?,1200,800,20000,?)`).run(image.id,id,randomUUID(),role,'jpeg',Date.now());
-    return image;
+    return role === 'portrait' ? { id:image.id, alt:image.alt } : image;
   }
   Object.assign(draft.profile, { name:'Test Artist', city:'Taos', bio:'Fictional artist.', phone:'505 555 0105',
-    portraitRights:true, portrait:await asset('portrait') });
+    portrait:await asset('portrait') });
   Object.assign(draft.permissions,{review:true,publicUse:true});
   for (let i=0; i<3; i++) draft.works.push({ ...emptyWork(randomUUID()), title:'Test ' + i, story:'Test work.',
     medium:'Acrylic', height:'11', width:'13', units:'in', price:'1', availability:'available', seller:'artist',

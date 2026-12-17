@@ -4,6 +4,7 @@ import {
 } from '../shared/intake.mjs';
 import { isPilot, checkIdentity, createSellerService } from './seller.mjs';
 import { IntakeError } from './errors.mjs';
+import { parsePublication } from './publications.mjs';
 import { draftLinkRecipient, queueDraftLink, queuePublicationNotice, queueReceipt, queueReviewNotification, queueSellerNotice } from './mail.mjs';
 import { DAY, HOUR, digest, rateLimit, secret } from './security.mjs';
 
@@ -48,8 +49,8 @@ function reference(id) {
 
 export function publicProjection(application, timestamp, slug) {
   const { profile: p, works } = JSON.parse(application.draft);
-  const asset = ({ id, credit, alt }, defaultAlt) => ({
-    id, src: '/api/catalog/media/' + id, credit: credit.trim(), alt: alt.trim() || defaultAlt,
+  const asset = ({ id, alt }, defaultAlt) => ({
+    id, src: '/api/catalog/media/' + id, alt: alt?.trim() || defaultAlt,
   });
   return {
     slug, name: p.name.trim(), city: p.city.trim(), market:catalogMarket(p.city), region: p.region.trim(), bio: p.bio.trim(),
@@ -63,7 +64,7 @@ export function publicProjection(application, timestamp, slug) {
       price: { amountMinor: cents(w.price), currency: w.currency },
       availability: 'available', verifiedAt: new Date(timestamp).toISOString(),
       seller:w.seller, galleryName:w.seller==='gallery' ? w.galleryName.trim() : null,
-      images: w.images.map((image) => asset(image, w.title.trim())),
+      images: w.images.map((image) => ({ ...asset(image, w.title.trim()), credit: image.credit.trim() })),
     })),
   };
 }
@@ -97,7 +98,13 @@ export function createIntake(db, config, { payouts } = {}) {
   async function view(app) {
     const live = await publication.get(app.id);
     const draft = JSON.parse(app.draft);
-    const profile = live && JSON.parse(live.data);
+    // Saved drafts may predate the portrait-only upload.
+    delete draft.profile.portraitRights;
+    if (draft.profile.portrait) {
+      const { id, alt } = draft.profile.portrait;
+      draft.profile.portrait = { id, alt };
+    }
+    const profile = live && parsePublication(live.data);
     const catalogUrl = profile && artistCatalogUrl(config.catalogOrigin,profile);
     const pilot = isPilot(config,app);
     return {
@@ -310,7 +317,7 @@ export function createIntake(db, config, { payouts } = {}) {
         .run(status, JSON.stringify(draft), now, id);
       const updated = await get(id);
       if (kind === 'sale' && live) {
-        const projection = JSON.parse(live.data);
+        const projection = parsePublication(live.data);
         projection.works = projection.works.filter((item) => item.id !== workId);
         projection.updatedAt = new Date(now).toISOString();
         await replacePublication(db, updated, projection, now);
@@ -419,7 +426,7 @@ export function createIntake(db, config, { payouts } = {}) {
       JOIN applications a ON a.id=o.application_id WHERE a.campaign='artist-pilot' AND o.state='paid'`).all() : [];
     const sold = new Set(paid.map(row => row.application_id + '/' + row.work_id));
     return rows.map(row => {
-      const profile = row.status === 'published' && row.published ? JSON.parse(row.published)
+      const profile = row.status === 'published' && row.published ? parsePublication(row.published)
         : publicProjection(row, row.updated_at, 'artist-' + row.id);
       profile.works = profile.works.filter(work => !sold.has(row.id + '/' + work.id));
       return { id: row.id, profile };

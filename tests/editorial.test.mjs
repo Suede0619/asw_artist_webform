@@ -201,7 +201,17 @@ test('weekly approved snapshots use escaped email HTML and return for review if 
     {slug:'example-maker',name:'Example Maker',city:'Arroyo Seco, NM',bio:'Clay vessels made in Arroyo Seco.',portrait:{id:'photo',credit:'Example Studio'}},
   ]);
   const a=await weekly.prepare(thursday);
-  assert.equal(JSON.parse(a.contents).artist.imageCredit,'Example Studio');
+  const issue=JSON.parse(a.contents);
+  assert.equal('imageCredit' in issue.artist,false);
+  assert.equal(issue.artist.imageAlt,'Example Maker');
+  const archived=structuredClone(issue);
+  archived.artist.imageCredit='Former portrait credit';
+  archived.events[0].imageCredit='Artwork credit';
+  await f.editorial.db.prepare('UPDATE editorial_issues SET contents=? WHERE issue_date=?').run(JSON.stringify(archived),thursday);
+  const previous=await weekly.get(thursday);
+  assert.equal('imageCredit' in previous.contents.artist,false);
+  assert.equal(previous.contents.events[0].imageCredit,'Artwork credit');
+  await f.editorial.db.prepare('UPDATE editorial_issues SET contents=? WHERE issue_date=?').run(a.contents,thursday);
   const html=renderIssue(JSON.parse(a.contents),settings);
   assert.match(html.html,/Clay &amp; &lt;Light&gt;/);
   assert.match(html.html,/\*\|UNSUB\|\*/);

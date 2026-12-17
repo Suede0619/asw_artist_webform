@@ -34,14 +34,14 @@ function Login({ onLogin }) {
   </Panel>;
 }
 
-function PrivatePhotos({ images }) {
+function PrivatePhotos({ images, portrait = false }) {
   if (!images?.length) return null;
   return <div className="staff-photos">
     {images.map(({ id, credit, alt }) => <figure key={id}>
       <a href={'/api/review/assets/' + id} target="_blank" rel="noreferrer">
-        <img loading="lazy" src={'/api/review/assets/' + id} alt={alt || 'Submission photo'} />
+        <img loading="lazy" src={'/api/review/assets/' + id} alt={alt || (portrait ? 'Artist portrait' : 'Artwork photo')} />
       </a>
-      <figcaption>{credit || 'Credit pending'}</figcaption>
+      {!portrait && <figcaption>{credit || 'Credit pending'}</figcaption>}
     </figure>)}
   </div>;
 }
@@ -90,7 +90,7 @@ function ApplicationReview({ item, close, change }) {
         <dt>Submitted</dt><dd>{dateText(item.submittedAt)}</dd>
       </dl>
       <p className="narrative">{profile.bio}</p>
-      {profile.portrait && <PrivatePhotos images={[profile.portrait]} />}
+      {profile.portrait && <PrivatePhotos images={[profile.portrait]} portrait />}
     </div>
     {pilot && <section className="review-block stack compact">
       <h3>Sandbox seller setup</h3>
@@ -106,11 +106,10 @@ function ApplicationReview({ item, close, change }) {
     <div className="review-block">
       <h3>Permissions</h3>
       <dl className="summary-list">
-        <dt>Review permitted</dt><dd>{permissions.review ? 'Yes' : 'Pending'}</dd>
-        <dt>Portrait approved for review</dt><dd>{profile.portraitRights ? 'Yes' : 'Pending'}</dd>
+        <dt>Artwork review</dt><dd>{permissions.review ? 'Permitted' : 'Pending'}</dd>
         <dt>Website use</dt><dd>{permissions.publicUse ? 'Artist opted in' : 'Artist confirmation needed'}</dd>
         <dt>Submission policy</dt><dd>{item.policyVersion || 'Draft only'}</dd>
-        <dt>Limits and credits</dt><dd>{permissions.limitations || 'None supplied'}</dd>
+        <dt>Limits and artwork credits</dt><dd>{permissions.limitations || 'None supplied'}</dd>
       </dl>
     </div>
     {works.map((work) => <article key={work.id} className="review-block">
@@ -151,7 +150,7 @@ function ApplicationReview({ item, close, change }) {
       <TextArea id="decision-note" label="Decision note" rows={3} value={note} maxLength={1600}
         hint="For publication, record the clearance and availability evidence. A correction note goes to the artist."
         onChange={(event) => setNote(event.target.value)} />
-      <Check id="decision-clear" label="I verified permissions, credits, seller routing, current prices and availability for the public profile and works."
+      <Check id="decision-clear" label="I verified permissions, artwork photo credits, seller routing, current prices and availability."
         checked={clearance} change={setClearance} />
       <ErrorBox error={error} />
       <div className="actions">
