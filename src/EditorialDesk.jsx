@@ -115,9 +115,9 @@ function Entry({ item, records, refresh }) {
       </div>
     </> : <p>{view.summary}</p>}
     {item.approved && <div className="actions">
-      {item.category==='calendar' && item.state==='approved' && <button className="text-button" type="button"
+      {item.category==='calendar' && item.state==='approved' && <button className="button secondary" type="button"
         disabled={working} onClick={()=>decide('revise')}>Edit listing</button>}
-      <button className="text-button remove" type="button" disabled={working} onClick={()=>decide('withdraw')}>Withdraw</button>
+      <button className="button secondary remove" type="button" disabled={working} onClick={()=>decide('withdraw')}>Withdraw</button>
     </div>}
   </article>;
 }
@@ -149,8 +149,8 @@ function Newsletter({ dashboard, refresh }) {
     {dashboard.issues.map(row=><div className="desk-row" key={row.issue_date}>
       <p>{row.issue_date} · {row.dispatch_started_at&&row.state==='approved'?'Checking delivery':states[row.state]}{row.last_error?' · '+row.last_error:''}</p>
       <div className="actions">
-        <button className="text-button" type="button" disabled={busy} onClick={()=>preview(row.issue_date)}>Open</button>
-        {row.state==='sent' && <button className="text-button" type="button" disabled={busy}
+        <button className="button secondary" type="button" disabled={busy} onClick={()=>preview(row.issue_date)}>Open</button>
+        {row.state==='sent' && <button className="button secondary" type="button" disabled={busy}
           onClick={()=>run(async()=>setReport(await request(editionPath(row.issue_date)+'/report')))}>View report</button>}
       </div>
     </div>)}
@@ -184,9 +184,9 @@ export function EditorialDesk() {
     <h2>Editorial</h2>
     <div className="actions" aria-label="Editorial views">
       {[['calendar','Calendar'],['weekly','Weekly roundup'],['sponsor','Sponsorship']].map(([id,label])=>
-        <button key={id} type="button" className="text-button" aria-pressed={view===id}
+        <button key={id} type="button" className="button secondary" aria-pressed={view===id}
           onClick={()=>{setOpen('');setView(id);}}>{label}</button>)}
-      <button type="button" className="text-button" onClick={()=>refresh().catch(setError)}>Refresh</button>
+      <button type="button" className="button secondary" onClick={()=>refresh().catch(setError)}>Refresh</button>
     </div>
     <ErrorBox error={error}/>
     {!data&&!error && <p>Loading editorial records.</p>}
@@ -198,7 +198,7 @@ export function EditorialDesk() {
         return <p key={job.name}>{job.name.slice(9)} discovery · {result.error||((result.scanned||0)+' candidates · '+(result.changed||0)+' changes · '+(result.sourcesNeedingAttention?.length||0)+' sources to check')}</p>;
       })}
       {item ? <>
-        <button type="button" className="text-button" onClick={()=>setOpen('')}>Back to review queue</button>
+        <button type="button" className="button secondary left" onClick={()=>setOpen('')}>Back to review queue</button>
         <Entry key={item.id+':'+item.revision} item={item} records={data.records} refresh={refresh}/>
       </> : <div className="desk-list">{data.records.filter(row=>row.category===view).map(row=><article className="desk-row" key={row.id}>
         <div><h3>{row.draft.title}</h3><p>{states[row.state]}{row.draft.ai?' · Venue source':''}

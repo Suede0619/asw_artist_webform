@@ -224,6 +224,21 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await expect(portraitPreview).toBeVisible();
     await expect(portraitPreview.locator('figcaption')).toHaveCount(0);
     await expect(curator.getByText('Portrait approved for review')).toHaveCount(0);
+    const queue = await second.newPage();
+    await queue.goto(base + '/review');
+    const row = queue.getByRole('article').filter({ hasText: 'Mobile Test Artist' });
+    const thumbnail = row.locator('img');
+    await expect(thumbnail).toHaveAttribute('src', await portraitPreview.locator('img').getAttribute('src'));
+    await thumbnail.scrollIntoViewIfNeeded();
+    await expect.poll(() => thumbnail.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+    for (const width of [320, 390, 1440]) {
+      await queue.setViewportSize({ width, height: 840 });
+      const image = await thumbnail.boundingBox();
+      const title = await row.getByRole('heading').boundingBox();
+      expect(image.x + image.width).toBeLessThan(title.x);
+      expect(await row.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    }
+    await queue.close();
     await expect(curator.locator('.staff-photos figcaption')).toHaveText(Array(3).fill('Fictional credit'));
     await curator.getByLabel('Decision note').fill('Fictional artwork clearance checked.');
     await curator.getByLabel(/I verified permissions/).check();

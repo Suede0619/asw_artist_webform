@@ -25,7 +25,7 @@ export function Landing() {
         {saved && <p role="status">Your draft is saved. Return in this browser to continue.</p>}
         <div className="actions">
           <a className="button" href={route('/apply')}>{saved ? 'Continue my submission' : 'Start my submission'}</a>
-          <a className="quiet-link" href={route('/callback')}>Request a call</a>
+          <a className="button secondary" href={route('/callback')}>Request a call</a>
         </div>
         <section className="invitation-prep" aria-labelledby="prep-title">
           <h2 id="prep-title">What to have ready</h2>
@@ -71,7 +71,7 @@ function RequestLink() {
     return <Panel title="Check your email"
       intro="If you’ve verified this address for a submission, we’ll send a private link.">
       <p>The link works once and expires in 24 hours. Check your spam folder if it hasn’t arrived.</p>
-      <button className="text-button" type="button" onClick={() => setPhase('idle')}>Use a different address</button>
+      <button className="button secondary" type="button" onClick={() => setPhase('idle')}>Use a different address</button>
     </Panel>;
   }
   return <Panel title="Request a new link" intro="Enter the email address you verified for your submission.">
@@ -108,7 +108,7 @@ export function Resume() {
     <ErrorBox error={error} />
     {/^[\w-]{43}$/.test(token) && error?.status !== 410 &&
       <button className="button" onClick={redeem} disabled={busy}>{busy ? 'Opening…' : 'Open my submission'}</button>}
-    <p><a className="quiet-link" href={route('/resume?recover=1')}>
+    <p><a className="button secondary" href={route('/resume?recover=1')}>
       {document.body.hasAttribute('data-email-unavailable') ? 'Return in your original browser' : 'Request a new link'}</a></p>
   </Panel>;
 }
@@ -149,7 +149,7 @@ export function Callback() {
       <ErrorBox error={error} />
       <div className="actions">
         <button className="button" disabled={phase === 'busy'}>{phase === 'busy' ? 'Sending…' : 'Request a call'}</button>
-        <a className="quiet-link" href={route('/')}>Back to the invitation</a>
+        <a className="button secondary" href={route('/')}>Back to the invitation</a>
       </div>
     </form>
   </Panel>;
@@ -164,7 +164,7 @@ export function Privacy() {
       <h2>What you can change</h2>
       <p>Use a private submission link to return, report that a work sold, request a correction or withdraw. To ask about your information or request deletion, reply to a submission email or request a call.</p>
       <p>We review inactive drafts and withdrawn submissions for removal. Private backups rotate separately. We keep application and permission records while a feature remains under review or published.</p>
-      <a className="quiet-link" href="/callback">Request a call</a>
+      <a className="button secondary" href="/callback">Request a call</a>
     </div>
   </Panel>;
 }

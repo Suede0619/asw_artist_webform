@@ -67,11 +67,14 @@ function ApplicationReview({ item, close, change }) {
   }
 
   return <div className="desk-detail stack">
-    <button type="button" className="text-button left" onClick={close}>Back to submissions</button>
+    <button type="button" className="button secondary left" onClick={close}>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+      Back to submissions
+    </button>
     <div className="review-block">
       <h2>{profile.name || 'Untitled submission'}</h2>
       <p>{statuses[item.status]} · {item.reference}{item.isPublished ? ' · Catalog visible' : ''}</p>
-      {item.catalogUrl && <a className="quiet-link" href={item.catalogUrl}>Open public artist gallery</a>}
+      {item.catalogUrl && <a className="button secondary" href={item.catalogUrl}>Open public artist gallery</a>}
       <dl className="summary-list">
         <dt>Private email</dt><dd>{item.email}</dd>
         <dt>Private phone</dt><dd>{profile.phone || '—'}</dd>
@@ -132,7 +135,7 @@ function ApplicationReview({ item, close, change }) {
         {item.status !== 'changes_requested' && <button className="button" disabled={busy}
           type="button" onClick={() => decide('publish')}>{item.isPublished ? 'Publish current version' : 'Approve and publish'}</button>}
         <button className="button secondary" disabled={busy} type="button" onClick={() => decide('changes')}>Reject and request changes</button>
-        {item.isPublished && <button className="text-button remove" disabled={busy} type="button"
+        {item.isPublished && <button className="button secondary remove" disabled={busy} type="button"
           onClick={() => { if (confirm('Take this profile and its artwork offline?')) decide('pause'); }}>Unpublish</button>}
       </div>
     </div>}
@@ -178,7 +181,7 @@ function CallbackCard({ record, refresh }) {
       <div className="actions">
         {record.status === 'open' && <button className="button secondary" disabled={busy} onClick={() => update('acknowledged')}>Acknowledge</button>}
         <button className="button" disabled={busy} onClick={() => update('completed')}>Mark called</button>
-        <button className="text-button" disabled={busy} onClick={() => update('closed')}>Close request</button>
+        <button className="button secondary" disabled={busy} onClick={() => update('closed')}>Close request</button>
       </div>
     </>}
     {!active && record.note && <p>{record.note}</p>}
@@ -259,15 +262,15 @@ export function ReviewDesk() {
       <nav aria-label="Review desk sections">
         {[['submissions', 'Submissions'], ['callbacks', 'Call requests'], ['mail', 'Email queue'],
           ...(dashboard.editorialEnabled ? [['editorial','Editorial']] : [])].map(([key, label]) =>
-          <button type="button" key={key} aria-current={section === key ? 'page' : undefined}
+          <button type="button" className="button secondary" key={key} aria-current={section === key ? 'page' : undefined}
             onClick={() => { setSection(key); setApplication(null); setError(null); }}>{label}</button>)}
       </nav>
       <div className="desk-actions">
-        <button type="button" onClick={() => refresh().catch(setError)}>
+        <button className="button secondary" type="button" onClick={() => refresh().catch(setError)}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M20 10a8.25 8.25 0 1 0-.65 5.7" /></svg>
           Refresh
         </button>
-        <button type="button" onClick={logout}>
+        <button className="button secondary" type="button" onClick={logout}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5" /></svg>
           Sign out
         </button>
@@ -304,7 +307,12 @@ export function ReviewDesk() {
         <Field id="submission-search" label="Find by reference, name or email" type="search"
           value={filter} onChange={event => setFilter(event.target.value)} />
         {submissions.length === 0 && <p>{search ? 'No matching submissions.' : 'No artist submissions yet.'}</p>}
-        {submissions.map((item) => <article key={item.id} className="desk-row">
+        {submissions.map((item) => <article key={item.id} className="desk-row submission-row">
+          <span className="submission-portrait" aria-hidden="true">
+            {item.name.slice(0, 1)}
+            {item.portrait_id && <img key={item.portrait_id} src={'/api/review/assets/' + item.portrait_id}
+              loading="lazy" alt="" onError={event => { event.currentTarget.hidden = true; }} />}
+          </span>
           <div><h3>{item.name}</h3><p>{item.email} · {item.work_count} works · {statuses[item.status]}</p>
             <p className="field-hint">{item.reference} · Last updated {dateText(item.updated_at)}</p></div>
           <button className="button secondary" type="button" onClick={() => open(item.id)} disabled={loading}
@@ -318,7 +326,7 @@ export function ReviewDesk() {
     {section === 'editorial' && <EditorialDesk />}
     {section === 'mail' && <div className="desk-list">
       <p>The queue retries temporary failures. Review failed messages before retrying.</p>
-      <button className="text-button left" type="button" onClick={() => refresh().catch(setError)}>Refresh queue</button>
+      <button className="button secondary left" type="button" onClick={() => refresh().catch(setError)}>Refresh queue</button>
       {dashboard.notifications.length === 0 && <p>No messages yet.</p>}
       {dashboard.notifications.map((item) => <article className="desk-row" key={item.id}>
         <div><h3>{({

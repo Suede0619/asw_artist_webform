@@ -61,7 +61,7 @@ export function PhotoPicker({ id, label, role, applicationId, onAdd, onBusy, dis
     {state.message && <p className="field-hint" role="status">{state.message}</p>}
     {state.error && <div className="upload-error">
       <p className="field-error" role="alert">{state.error}</p>
-      {file && <button className="text-button" type="button" onClick={() => send(file)} disabled={disabled}>Retry photo</button>}
+      {file && <button className="button secondary" type="button" onClick={() => send(file)} disabled={disabled}>Retry photo</button>}
     </div>}
   </div>;
 }
@@ -76,7 +76,7 @@ export function PhotoCard({ media, title, id, issues = {}, onChange, onRemove })
         <Field id={id + '.alt'} label="Image description (optional)" value={media.alt} maxLength={250}
           onChange={(event) => onChange({ ...media, alt: event.target.value })} />
       </>}
-      <button className="text-button left" type="button" onClick={onRemove}>Remove {title.toLowerCase()}</button>
+      <button className="button secondary remove left" type="button" onClick={onRemove}>Remove {title.toLowerCase()}</button>
       {issues[id] && <p className="field-error" role="alert">{issues[id]}</p>}
     </div>
   </div>;

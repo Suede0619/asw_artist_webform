@@ -335,6 +335,13 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.deepEqual((await other('/catalog')).content.artists, []);
 
   assert.equal((await staff('/review/login', 'POST', { password: app.config.reviewerPassword })).status, 200);
+  const row = (await staff('/review')).content.applications.find(item => item.id === record.id);
+  assert.equal(row.portrait_id, portrait.id);
+  const previewPath = '/review/assets/' + row.portrait_id;
+  assert.equal((await sameArtist(previewPath)).status, 401);
+  const preview = await staff(previewPath);
+  assert.equal(preview.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(preview.content, privateMedia.content);
   const path = '/review/applications/' + record.id;
   const alerts = () => app.deliveries.filter((mail) => mail.to === curatorInbox);
   assert.equal(alerts().length, 1);

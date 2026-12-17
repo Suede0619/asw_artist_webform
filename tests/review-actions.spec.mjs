@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test';
+
+async function expectControl(control) {
+  await expect(control).toBeVisible();
+  await expect(control).toHaveCSS('border-radius', '0px');
+  await expect(control).toHaveCSS('border-top-style', 'solid');
+  await expect(control).toHaveCSS('text-decoration-line', 'none');
+  expect(await control.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth && box.height >= 32 && el.scrollWidth <= el.clientWidth;
+  })).toBe(true);
+}
+
+const fill = control => control.evaluate(el => {
+  el.getAnimations().forEach(animation => animation.finish());
+  return getComputedStyle(el).backgroundColor;
+});
+
+test('staff actions stay visible on a phone and give feedback across the review desk', async ({ page }) => {
+  const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const work = { id: 'cccccccc-bbbb-4aaa-8ddd-eeeeeeeeeeee', title: 'Test work', availability: 'available' };
+  const item = {
+    id, status: 'published', isPublished: true, reports: [], history: [],
+    catalogUrl: 'https://catalog.example.test/taos/artists/test-artist',
+    draft: { profile: { name: 'Test Artist' }, works: [work], permissions: {} },
+  };
+  const dashboard = { applications: [], callbacks: [], notifications: [], metrics: {}, editorialEnabled: true };
+  await page.route('**/api/review', route => route.fulfill({ json: dashboard }));
+  await page.route('**/api/review/applications/' + id, route => route.fulfill({ json: item }));
+  await page.route('**/api/review/editorial', route => route.fulfill({ json: { records: [], jobs: [] } }));
+  const button = name => page.getByRole('button', { name, exact: true });
+  const link = name => page.getByRole('link', { name, exact: true });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/review?application=' + id);
+  const back = button('Back to submissions');
+  await expectControl(back);
+  const gallery = link('Open public artist gallery');
+  await expectControl(gallery);
+  await expect(gallery).toHaveAttribute('href', item.catalogUrl);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const action of [gallery, back]) {
+    const idle = await fill(action);
+    await action.hover();
+    const hovered = await fill(action);
+    await page.mouse.down();
+    expect(new Set([idle, hovered, await fill(action)]).size).toBe(3);
+    // Move off the link before releasing to keep the test in this tab.
+    if (action !== back) await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  await button('Email queue').click();
+  await expectControl(button('Refresh queue'));
+  await button('Editorial').click();
+  await page.mouse.move(0, 0);
+  const calendar = button('Calendar');
+  const sponsor = button('Sponsorship');
+  await expectControl(calendar);
+  await expectControl(sponsor);
+  await expect(calendar).toHaveAttribute('aria-pressed', 'true');
+  const selected = await fill(calendar);
+  expect(await fill(sponsor)).not.toBe(selected);
+  await sponsor.click();
+  await page.mouse.move(0, 0);
+  await expect(sponsor).toHaveAttribute('aria-pressed', 'true');
+  await expect(calendar).toHaveAttribute('aria-pressed', 'false');
+  expect(await fill(sponsor)).toBe(selected);
+});
