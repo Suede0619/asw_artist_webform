@@ -27,6 +27,8 @@ export function installPilotPreview({ api, reviewer, intake, config }) {
     if (!profile.market || !pages.has(route)) throw unavailable();
     const page = renderer.render(pages.get(route), city.map(row => row.profile), { artistOrigin: config.artistPublicUrl, mobileVisit: config.mobileVisit, purchasePreview: { published } });
     const links = new Map([...pages].map(([name, url]) => [url, base + '/' + name]));
+    // City links stay in the private collection, including older catalog paths.
+    links.set(market, base + '/art');
     for (const artist of city) {
       const artistPath = market + '/artists/' + artist.profile.slug;
       const preview = '/api/review/preview/' + artist.id;
