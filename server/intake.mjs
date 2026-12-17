@@ -485,12 +485,14 @@ export function createIntake(db, config, { payouts, commissions } = {}) {
   async function overview() {
     const email = db.postgres ? "draft::jsonb #>> '{profile,email}'" : "json_extract(draft,'$.profile.email')";
     const name = db.postgres ? "draft::jsonb #>> '{profile,name}'" : "json_extract(draft,'$.profile.name')";
+    const portraitId = db.postgres ? "draft::jsonb #>> '{profile,portrait,id}'" : "json_extract(draft,'$.profile.portrait.id')";
     const workCount = db.postgres ? "jsonb_array_length(draft::jsonb->'works')" : "json_array_length(draft,'$.works')";
     const approvals = config.artistPilot ? `campaign,
       (SELECT accepted_at FROM artist_approvals a WHERE a.app_id=applications.id AND a.superseded_at IS NULL) AS accepted_at,
       (SELECT agreed_at FROM artist_approvals a WHERE a.app_id=applications.id AND a.superseded_at IS NULL) AS agreed_at,` : '';
     const applications = await db.prepare(`SELECT id,${approvals}COALESCE(${email},email,'') AS email,status,updated_at,submitted_at,
       COALESCE(NULLIF(${name},''),'Untitled submission') AS name,
+      ${portraitId} AS portrait_id,
       ${workCount} AS work_count,
       EXISTS(SELECT 1 FROM publications p WHERE p.app_id=applications.id) AS published
       FROM applications ORDER BY updated_at DESC LIMIT 250`).all();

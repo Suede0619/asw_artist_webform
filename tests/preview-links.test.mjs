@@ -56,6 +56,9 @@ test('curator artwork breadcrumbs stay private and only published works can link
       assert.equal((await fetch(origin + path)).status, 401);
       if (path !== work) await review(path);
     }
+    const profile = await review(base + '/profile');
+    assert.ok(profile.includes(`href="${base}/profile" aria-current="page">Profile</a>`));
+    assert.ok(profile.includes(`href="/review?application=${artist.id}">Back to review</a>`));
     artist.published = true;
     const published = await review(work);
     assert.deepEqual(Array.from(published.matchAll(/href="(https?:[^"]+)"/g), match => match[1]),

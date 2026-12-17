@@ -23,7 +23,7 @@ export function Application() {
     <div className="actions">
       {!document.body.hasAttribute('data-email-unavailable') &&
         <a className="button" href={route('/resume')}>Email me a new link</a>}
-      <a className="quiet-link" href={route('/')}>Back to the artist invitation</a>
+      <a className="button secondary" href={route('/')}>Back to the artist invitation</a>
     </div>
   </Panel>;
   if (error) return <Panel title="Open your submission">
@@ -156,9 +156,9 @@ function WorkCard({ work, applicationId, index, count, active, toggle, edit, rem
         </div>
       </details>
       <div className="work-controls">
-        {index > 0 && <button className="text-button" type="button" disabled={busy} onClick={() => move(-1)}>Move up</button>}
-        {index < count - 1 && <button className="text-button" type="button" disabled={busy} onClick={() => move(1)}>Move down</button>}
-        <button className="text-button remove" type="button" disabled={busy} onClick={remove}>Remove work</button>
+        {index > 0 && <button className="button secondary" type="button" disabled={busy} onClick={() => move(-1)}>Move up</button>}
+        {index < count - 1 && <button className="button secondary" type="button" disabled={busy} onClick={() => move(1)}>Move down</button>}
+        <button className="button secondary remove" type="button" disabled={busy} onClick={remove}>Remove work</button>
       </div>
     </div>}
   </article>;
@@ -172,12 +172,12 @@ function ReviewSummary({ draft, issues, change, navigate }) {
       <h3>Artist profile</h3>
       <p><strong>{draft.profile.name}</strong><br />{draft.profile.city}, {draft.profile.region}</p>
       <p className="field-hint">Private contact: {draft.profile.email} · {draft.profile.phone}</p>
-      <button className="text-button" type="button" onClick={() => navigate('profile')}>Edit artist profile</button>
+      <button className="button secondary" type="button" onClick={() => navigate('profile')}>Edit artist profile</button>
     </div>
     <div className="review-block">
       <h3>Works you’re submitting</h3>
       <ul>{draft.works.map((work) => <li key={work.id}>{work.title || 'Untitled work'} · {work.medium} · ${work.price} USD</li>)}</ul>
-      <button className="text-button" type="button" onClick={() => navigate('works')}>Edit artwork</button>
+      <button className="button secondary" type="button" onClick={() => navigate('works')}>Edit artwork</button>
     </div>
     <fieldset className="stack compact">
       <legend>Permissions</legend>
@@ -315,16 +315,16 @@ function EditApplication({ application, onSubmitted }) {
     <aside className="steps-sidebar">
       <nav aria-label="Submission steps"><ol className="steps">
         {steps.map(([key, label], index) => <li key={key}>
-          <button type="button" aria-current={key === draft.step ? 'step' : undefined}
+          <button type="button" className="button secondary" aria-current={key === draft.step ? 'step' : undefined}
             disabled={uploads > 0 || busy || index > stepIndex}
             onClick={() => navigate(key)}>{label}</button>
         </li>)}
       </ol></nav>
       <p className="save-note" role="status">{saveState.label}</p>
-      <button type="button" className="text-button left" disabled={busy || uploads > 0} onClick={exit}>Save and exit</button>
-      <button type="button" className="text-button left manage-link"
+      <button type="button" className="button secondary left" disabled={busy || uploads > 0} onClick={exit}>Save and exit</button>
+      <button type="button" className="button secondary left"
         disabled={busy || uploads > 0} onClick={manage}>Manage submission</button>
-      {application.artistPilot && <button type="button" className="text-button left" disabled={busy || uploads > 0}
+      {application.artistPilot && <button type="button" className="button secondary left" disabled={busy || uploads > 0}
         onClick={signOut}>Sign out</button>}
     </aside>
     <div className="form-column" onBlur={() => flush().catch(() => {})}>
@@ -332,12 +332,12 @@ function EditApplication({ application, onSubmitted }) {
       <h2 id="step-heading" tabIndex="-1">{steps[stepIndex][1]}</h2>
       {saveState.error && <div className="problem">
         <p>{saveState.error.message}</p>
-        {saveState.error.status === 409 ? <button className="text-button" type="button"
+        {saveState.error.status === 409 ? <button className="button secondary" type="button"
           onClick={() => { if (confirm('Discard the unsaved changes on this device and open the newer draft?')) {
             discardLocally();
             window.location.reload();
           } }}>
-          Open saved draft</button> : <button className="text-button" type="button" onClick={() => flush().catch(() => {})}>Retry save</button>}
+          Open saved draft</button> : <button className="button secondary" type="button" onClick={() => flush().catch(() => {})}>Retry save</button>}
         {saveState.error.status === 401 && application.canEmailLink &&
           <p><a href={route('/resume')} target="_blank" rel="noreferrer">Open a fresh link in another tab</a>, then retry here.</p>}
       </div>}
@@ -508,7 +508,7 @@ function SubmissionStatus({ application, update }) {
       </ul>}
       {application.publishedWorks.length > 0 &&
         <p>To request delisting, choose “Request a correction” and include the title of the work. If it sold, choose “Report a sold work” instead.</p>}
-      {application.payoutSetupUrl && <a className="quiet-link" href={application.payoutSetupUrl}>Set up Stripe sandbox payouts</a>}
+      {application.payoutSetupUrl && <a className="button secondary left" href={application.payoutSetupUrl}>Set up Stripe sandbox payouts</a>}
       {application.emailVerified===false && application.canEmailLink &&
         <p>Verify your submission email before connecting a payout account.</p>}
     </section>}
@@ -524,7 +524,7 @@ function SubmissionStatus({ application, update }) {
       <p>On this browser, choose <a className="quiet-link" href={route('/apply?manage=1')}>Manage my submission</a> from the artist invitation while you’re signed in. To return on another device or after signing out, save a private link.</p>
       <div className="actions">
         {!savedLink && <button type="button" className="button secondary" disabled={busy} onClick={createSavedLink}>Save a private link</button>}
-        {application.canEmailLink && <button type="button" className="text-button" disabled={busy} onClick={emailLink}>
+        {application.canEmailLink && <button type="button" className="button secondary" disabled={busy} onClick={emailLink}>
           {application.emailVerified ? 'Email me a private link' : 'Email me a verification link'}
         </button>}
       </div>
@@ -541,7 +541,7 @@ function SubmissionStatus({ application, update }) {
       <h2 id="submission-updates">Updates to your submission</h2>
       <ul className="submission-actions">
         {actions.map(item => <li key={item.kind}>
-          <button type="button" className={'text-button' + (item.kind === 'withdrawal' ? ' remove' : '')}
+          <button type="button" className={'button secondary' + (item.kind === 'withdrawal' ? ' remove' : '')}
             aria-expanded={kind === item.kind} aria-controls={'report-' + item.kind} disabled={busy}
             onClick={() => chooseAction(kind === item.kind ? '' : item.kind)}>{item.title}</button>
           <p className="field-hint">{item.description}</p>
@@ -553,7 +553,7 @@ function SubmissionStatus({ application, update }) {
                 maxLength={1200} rows={3} required={kind === 'correction'} value={note} onChange={(event) => setNote(event.target.value)} />
               <div className="actions">
                 <button className="button" disabled={busy}>{busy ? 'Sending…' : item.button}</button>
-                <button type="button" className="text-button" disabled={busy} onClick={() => chooseAction('')}>Cancel</button>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => chooseAction('')}>Cancel</button>
               </div>
             </form>}
           </div>
@@ -563,6 +563,6 @@ function SubmissionStatus({ application, update }) {
     </section>}
     <ErrorBox error={error} />
     <div className="actions next-actions">{pilot && <span className="field-hint">Signed in as {application.email}</span>}
-      <button type="button" className="text-button" disabled={busy} onClick={logout}>Sign out</button></div>
+      <button type="button" className="button secondary" disabled={busy} onClick={logout}>Sign out</button></div>
   </Panel>;
 }

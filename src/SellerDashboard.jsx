@@ -42,7 +42,7 @@ function SaleForm({ work, seller, send, busy, close }) {
     </div>
     <div className="actions">
       <button className="button" disabled={busy || !valid}>{collect ? 'Report sale and pay ' + dollars(total) : 'Report sale'}</button>
-      <button type="button" className="text-button" disabled={busy} onClick={close}>Cancel</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
     </div>
   </form>;
 }
@@ -52,7 +52,7 @@ function ListingActions({ work, seller, send, busy }) {
   const notice = seller.delistings.find(d => d.work_id === work.id);
   const reserved = seller.orders.some(o => o.work_id === work.id && o.state === 'reserved');
   if (reserved) return <p className="field-hint">A buyer is checking out. Refresh your dashboard when the reservation ends.</p>;
-  const option = (value, label) => <button type="button" className="text-button" disabled={busy}
+  const option = (value, label) => <button type="button" className="button secondary" disabled={busy}
     aria-expanded={choice === value} aria-label={label + ' · ' + work.title}
     onClick={() => setChoice(choice === value ? '' : value)}>{label}</button>;
   return <div className="listing-options">
@@ -66,7 +66,7 @@ function ListingActions({ work, seller, send, busy }) {
       <p>The {NOTICE_DAYS}-day waiting period starts when ArtSouthwest receives your request. “{work.title}” stays listed and the {COMMISSION}% commission remains in effect during that time.</p>
       <div className="actions">
         <button type="button" className="button secondary" disabled={busy} onClick={() => send('delist', { workId: work.id })}>Confirm delisting request</button>
-        <button type="button" className="text-button" disabled={busy} onClick={() => setChoice('')}>Cancel</button>
+        <button type="button" className="button secondary" disabled={busy} onClick={() => setChoice('')}>Cancel</button>
       </div>
     </div>}
   </div>;
@@ -136,7 +136,7 @@ function PayoutSetup({ stripe, busy, send }) {
       {!stripe?.mode && <button className="button" type="button" disabled={busy} onClick={() => send('onboard', {mode:'test'})}>Use Stripe test details</button>}
       {stripe?.mode !== 'test' && <button className="button secondary" type="button" disabled={busy} onClick={() => send('onboard', {mode:'hosted'})}>
         {stripe?.mode === 'hosted' ? 'Continue with Stripe' : 'Set up with Stripe'}</button>}
-      <button className="text-button" type="button" disabled={busy} onClick={() => send('status')}>Check payout status</button>
+      <button className="button secondary" type="button" disabled={busy} onClick={() => send('status')}>Check payout status</button>
     </div>
   </section>;
 }
@@ -151,7 +151,7 @@ function Inventory({ application, send, busy }) {
   return <section className="review-block" aria-labelledby="works-heading">
     <div className="seller-heading">
       <h2 id="works-heading">Your artwork</h2>
-      {application.catalogUrl && <a className="quiet-link" href={application.catalogUrl}>View your public gallery</a>}
+      {application.catalogUrl && <a className="button secondary left" href={application.catalogUrl}>View your public gallery</a>}
     </div>
     {!works.length && <p>Add a work to see it here.</p>}
     {works.map(work => {
@@ -207,7 +207,7 @@ function Sales({ seller, stripe, busy, send }) {
   return <section className="review-block stack compact" aria-labelledby="sales-heading">
     <div className="seller-heading">
       <h2 id="sales-heading">Sales and payouts</h2>
-      {(seller.agreedAt || seller.directSales.length > 0) && <button type="button" disabled={busy} className="text-button" onClick={() => send('status')}>Refresh Stripe balances</button>}
+      {(seller.agreedAt || seller.directSales.length > 0) && <button type="button" disabled={busy} className="button secondary" onClick={() => send('status')}>Refresh Stripe balances</button>}
     </div>
     <p className="field-hint">Sandbox · US dollars. Stripe balances show test funds in the connected account. A bank payout is a separate step.</p>
     {stripe && <dl className="seller-balances">
@@ -294,7 +294,7 @@ export function SellerDashboard({ application, update, busy, setBusy }) {
   return <div className="seller-dashboard stack">
     <div className="seller-heading">
       <p className="seller-label">Artist dashboard · Sandbox</p>
-      <button type="button" className="text-button" disabled={busy} onClick={() => window.location.reload()}>Refresh dashboard</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={() => window.location.reload()}>Refresh dashboard</button>
     </div>
     <div role="status" aria-live="polite">{message}</div>
     {error && <ErrorBox error={error} />}

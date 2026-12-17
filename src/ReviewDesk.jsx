@@ -53,6 +53,8 @@ function ApplicationReview({ item, close, change }) {
   const [busy, setBusy] = useState(false);
   const { profile, works, permissions } = item.draft;
   const pilot = item.artistPilot;
+  const canPreview = item.preview && ['submitted', 'published'].includes(item.status);
+  const previewBase = '/api/review/preview/' + item.id + '/';
   const published = item.status === 'published' && item.isPublished;
 
   async function decide(action) {
@@ -70,15 +72,20 @@ function ApplicationReview({ item, close, change }) {
   }
 
   return <div className="desk-detail stack">
-    <button type="button" className="text-button left" onClick={close}>Back to submissions</button>
+    <button type="button" className="button secondary left" onClick={close}>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+      Back to submissions
+    </button>
     <div className="review-block">
       <h2>{profile.name || 'Untitled submission'}</h2>
       <p>{sellerStatus(item)} · {item.reference}{item.isPublished ? ' · Catalog visible' : ''}</p>
-      {item.catalogUrl && <a className="quiet-link" href={item.catalogUrl}>Open public artist gallery</a>}
-      {item.preview && ['submitted','published'].includes(item.status) && <div className="actions">
-        <a href={'/api/review/preview/' + item.id + '/profile'} target="_blank" rel="noreferrer">Preview artist page</a>
-        <a href={'/api/review/preview/' + item.id + '/art'} target="_blank" rel="noreferrer">Preview artwork grid</a>
-        <a href={'/api/review/preview/' + item.id + '/artists'} target="_blank" rel="noreferrer">Preview artist grid</a>
+      {(item.catalogUrl || canPreview) && <div className="actions review-links">
+        {item.catalogUrl && <a className="button secondary" href={item.catalogUrl}>Open public artist gallery</a>}
+        {canPreview && <>
+          <a className="button secondary" href={previewBase + 'profile'} target="_blank" rel="noreferrer">Preview artist page</a>
+          <a className="button secondary" href={previewBase + 'art'} target="_blank" rel="noreferrer">Preview artwork grid</a>
+          <a className="button secondary" href={previewBase + 'artists'} target="_blank" rel="noreferrer">Preview artist grid</a>
+        </>}
       </div>}
       <dl className="summary-list">
         <dt>Private email</dt><dd>{item.email}</dd>
@@ -127,8 +134,8 @@ function ApplicationReview({ item, close, change }) {
         <dt>Restrictions</dt><dd>{work.restrictions || 'None supplied'}</dd>
       </dl>
       <PrivatePhotos images={work.images} />
-      {item.preview && ['submitted','published'].includes(item.status) && work.availability === 'available' &&
-        <a href={'/api/review/preview/' + item.id + '/work/' + work.id} target="_blank" rel="noreferrer">Preview artwork page</a>}
+      {canPreview && work.availability === 'available' &&
+        <a className="button secondary" href={previewBase + 'work/' + work.id} target="_blank" rel="noreferrer">Preview artwork page</a>}
     </article>)}
     {item.sandboxOrders?.length>0 && <div className="review-block">
       <h3>Stripe sandbox orders</h3>
@@ -161,14 +168,14 @@ function ApplicationReview({ item, close, change }) {
         {!pilot && item.status !== 'changes_requested' && <button className="button" disabled={busy}
           type="button" onClick={() => decide('publish')}>{item.isPublished ? 'Publish current version' : 'Approve and publish'}</button>}
         <button className="button secondary" disabled={busy} type="button" onClick={() => decide('changes')}>Reject and request changes</button>
-        {item.isPublished && <button className="text-button remove" disabled={busy} type="button"
+        {item.isPublished && <button className="button secondary remove" disabled={busy} type="button"
           onClick={() => { if (confirm('Take this profile and its artwork offline?')) decide('pause'); }}>Unpublish</button>}
       </div>
       <div role="status" className={published ? 'notice' : undefined}>
         {published && <>
           <p><strong>Published</strong></p>
           <p>The artist profile and approved artworks are visible in the catalog.</p>
-          {item.catalogUrl && <a className="quiet-link" href={item.catalogUrl}>View artist gallery</a>}
+          {item.catalogUrl && <a className="button secondary" href={item.catalogUrl}>View artist gallery</a>}
         </>}
       </div>
     </div>}
@@ -214,7 +221,7 @@ function CallbackCard({ record, refresh }) {
       <div className="actions">
         {record.status === 'open' && <button className="button secondary" disabled={busy} onClick={() => update('acknowledged')}>Acknowledge</button>}
         <button className="button" disabled={busy} onClick={() => update('completed')}>Mark called</button>
-        <button className="text-button" disabled={busy} onClick={() => update('closed')}>Close request</button>
+        <button className="button secondary" disabled={busy} onClick={() => update('closed')}>Close request</button>
       </div>
     </>}
     {!active && record.note && <p>{record.note}</p>}
@@ -300,15 +307,15 @@ export function ReviewDesk() {
       <nav aria-label="Review desk sections">
         {[['submissions', 'Submissions'], ['callbacks', 'Call requests'], ['mail', 'Email queue'],
           ...(dashboard.editorialEnabled ? [['editorial','Editorial']] : [])].map(([key, label]) =>
-          <button type="button" key={key} aria-current={section === key ? 'page' : undefined}
+          <button type="button" className="button secondary" key={key} aria-current={section === key ? 'page' : undefined}
             onClick={() => { setSection(key); setApplication(null); setError(null); }}>{label}</button>)}
       </nav>
       <div className="desk-actions">
-        <button type="button" onClick={() => { refresh().catch(setError); if (application) open(application.id); }}>
+        <button className="button secondary" type="button" onClick={() => { refresh().catch(setError); if (application) open(application.id); }}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M20 10a8.25 8.25 0 1 0-.65 5.7" /></svg>
           Refresh
         </button>
-        <button type="button" onClick={logout}>
+        <button className="button secondary" type="button" onClick={logout}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5" /></svg>
           Sign out
         </button>
@@ -346,7 +353,12 @@ export function ReviewDesk() {
         <Field id="submission-search" label="Find by reference, name or email" type="search"
           value={filter} onChange={event => setFilter(event.target.value)} />
         {submissions.length === 0 && <p>{search ? 'No matching submissions.' : 'No artist submissions yet.'}</p>}
-        {submissions.map((item) => <article key={item.id} className="desk-row">
+        {submissions.map((item) => <article key={item.id} className="desk-row submission-row">
+          <span className="submission-portrait" aria-hidden="true">
+            {item.name.slice(0, 1)}
+            {item.portrait_id && <img key={item.portrait_id} src={'/api/review/assets/' + item.portrait_id}
+              loading="lazy" alt="" onError={event => { event.currentTarget.hidden = true; }} />}
+          </span>
           <div><h3>{item.name}</h3><p>{item.email} · {item.work_count} works · {sellerStatus(item)}</p>
             <p className="field-hint">{item.campaign === 'artist-pilot' && <strong>Sandbox · </strong>}{item.reference} · Last updated {dateText(item.updated_at)}</p></div>
           <button className="button secondary" type="button" onClick={() => open(item.id)} disabled={loading}
@@ -360,7 +372,7 @@ export function ReviewDesk() {
     {section === 'editorial' && <EditorialDesk />}
     {section === 'mail' && <div className="desk-list">
       <p>{pilotOnly ? 'The test sender runs on the rehearsal Mac. A sent status means the mail server accepted the message.' : 'The queue retries temporary failures. Review failed messages before retrying.'}</p>
-      <button className="text-button left" type="button" onClick={() => refresh().catch(setError)}>Refresh queue</button>
+      <button className="button secondary left" type="button" onClick={() => refresh().catch(setError)}>Refresh queue</button>
       {messages.length === 0 && <p>No messages yet.</p>}
       {messages.map((item) => <article className="desk-row" key={item.id}>
         <div><h3>{({

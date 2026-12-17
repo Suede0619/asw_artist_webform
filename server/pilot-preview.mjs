@@ -2,6 +2,22 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 import { IntakeError } from './errors.mjs';
 
+// The private preview uses the catalog stylesheet, outside the React review desk.
+const previewStyles = `<style>
+  .preview-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; padding: .75rem 5%; background: #334b40; color: white; font: .9375rem/1.2 var(--sans); }
+  .preview-bar span { margin-right: .5rem; }
+  .preview-bar a { display: inline-flex; justify-content: center; align-items: center; min-height: 2.25rem; padding: .4375rem .875rem; border: 1px solid #fff9; color: white; text-decoration: none; font-weight: 700; }
+  .preview-bar a[aria-current] { background: #f6f2eb; color: #334b40; }
+  @media (hover: hover) { .preview-bar a:hover { background: #e1e8e1; color: #192e25; } }
+  .preview-bar a:active { background: #192e25; color: white; }
+  .preview-bar a:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+  @media (max-width: 36rem) {
+    .preview-bar { display: grid; grid-template-columns: 1fr 1fr; }
+    .preview-bar span { grid-column: 1 / -1; margin: 0 0 .25rem; text-align: center; }
+    .preview-bar a { padding-inline: .25rem; }
+  }
+</style>`;
+
 // Render the pinned catalog on the curator host, behind the same staff session
 // as the original review photos. Previewing does not write a publication.
 export function installPilotPreview({ api, reviewer, intake, config }) {
@@ -45,12 +61,12 @@ export function installPilotPreview({ api, reviewer, intake, config }) {
       .replace(/href="([^"]*)"/g, (_, url) => {
         if (url.startsWith('/assets/catalog-')) return 'href="/api/review/preview' + url + '"';
         return links.has(url) ? 'href="' + links.get(url) + '"' : 'aria-disabled="true"';
-      }).replace('<body>', `<body><nav style="background:#334b40;color:white;padding:.75rem;text-align:center;font:16px/1.6 system-ui">
-        Private preview · Sandbox submissions ·
-        <a style="color:white" href="${base}/art">Art</a> ·
-        <a style="color:white" href="${base}/artists">Artists</a> ·
-        <a style="color:white" href="${base}/profile">Profile</a> ·
-        <a style="color:white" href="/review?application=${id}">Back to review</a></nav>`);
+      }).replace('</head>', previewStyles + '</head>')
+      .replace('<body>', `<body><nav class="preview-bar" aria-label="Private preview">
+        <span>Private preview · Sandbox submissions</span>
+        ${[['art', 'Art'], ['artists', 'Artists'], ['profile', 'Profile']].map(([key, label]) =>
+          `<a href="${base}/${key}"${route === key ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
+        <a href="/review?application=${id}">Back to review</a></nav>`);
     res.set('Content-Security-Policy', "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'");
     res.status(page.status).type('html').send(html);
   }
