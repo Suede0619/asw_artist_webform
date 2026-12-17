@@ -6,7 +6,7 @@ import { IntakeError } from './errors.mjs';
 const previewStyles = `<style>
   .preview-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; padding: .75rem 5%; background: #334b40; color: white; font: .9375rem/1.2 var(--sans); }
   .preview-bar span { margin-right: .5rem; }
-  .preview-bar a { display: inline-flex; justify-content: center; align-items: center; min-height: 2.25rem; padding: .4375rem .875rem; border: 1px solid #fff9; color: white; text-decoration: none; font-weight: 400; }
+  .preview-bar a { display: inline-flex; justify-content: center; align-items: center; min-height: calc(2.25rem - 2px); padding: calc(.4375rem - 1px) .875rem; border: 1px solid #fff9; color: white; text-decoration: none; font-weight: 400; }
   .preview-bar a[aria-current] { background: #f6f2eb; color: #334b40; }
   @media (hover: hover) { .preview-bar a:hover { background: #e1e8e1; color: #192e25; } }
   .preview-bar a:active { background: #192e25; color: white; }

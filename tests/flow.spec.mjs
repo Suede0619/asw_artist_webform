@@ -153,6 +153,8 @@ test('the seller dashboard shows each approval once and handles a sale during th
     await expect(correction).toHaveCSS('font-weight', '400');
     const [message, delist, request, help] = await Promise.all(
       [notice, sold, correction, hint].map(element => element.boundingBox()));
+    expect(delist.height).toBe(34);
+    expect(request.height).toBe(34);
     expect(delist.y - (message.y + message.height)).toBeGreaterThanOrEqual(8);
     expect(help.y - (request.y + request.height)).toBeGreaterThanOrEqual(8);
   }
