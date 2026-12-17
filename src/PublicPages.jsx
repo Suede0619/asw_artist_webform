@@ -32,7 +32,7 @@ export function Landing() {
           <ul>
             <li><strong>Your profile.</strong> A short bio, a portrait and your city and state. We’ll also ask for your email and phone number, which we keep private.</li>
             <li><strong>Three to five works for sale.</strong> For each, include a photo, title, description, medium, dimensions and retail price in US dollars. Tell us if a gallery handles the sale.</li>
-            <li><strong>Photo credits and permission.</strong> Credit each photographer, including yourself if you took the photos. Confirm you have permission to share the work and images on ArtSouthwest.</li>
+            <li><strong>Artwork photos.</strong> Credit the photographer for each work, including yourself if you took the photo. Confirm you have permission to share the artwork and its photos on ArtSouthwest.</li>
           </ul>
           <p>{PHOTO_GUIDE}</p>
         </section>

@@ -21,10 +21,11 @@ export const MAX_WORK_IMAGES = 4;
 const text = (max) => z.string().max(max);
 const blankOrUuid = z.union([z.uuid(), z.literal('')]);
 const image = z.object({ id: z.uuid(), credit: text(160), alt: text(250) });
+const portrait = z.object({ id: z.uuid(), alt: text(250).optional() });
 const profile = z.object({
   name: text(120), email: text(254).optional(), phone: text(32), city: text(120), region: text(100),
   bio: text(1800), pronouns: text(60), website: text(350), contactLink: text(350),
-  studio: text(500), portrait: image.nullable(), portraitRights: z.boolean(),
+  studio: text(500), portrait: portrait.nullable(),
 });
 const work = z.object({
   id: z.uuid(), title: text(150), story: text(1500), medium: text(180), year: text(30),
@@ -67,7 +68,7 @@ export function emptyDraft() {
   return {
     profile: {
       name: '', email: '', phone: '', city: '', region: 'New Mexico', bio: '',
-      pronouns: '', website: '', contactLink: '', studio: '', portrait: null, portraitRights: false,
+      pronouns: '', website: '', contactLink: '', studio: '', portrait: null,
     },
     works: [],
     permissions: { review: false, publicUse: false, limitations: '' },
@@ -131,8 +132,6 @@ export function checkDraft(draft, { publishing = false, checkEmail = true, polic
     if (p[field].trim()) need('profile.' + field, trustedLink(p[field]), 'Enter a full web address for your ' + label + '.');
   }
   need('profile.portrait', p.portrait, 'Add a portrait.');
-  if (p.portrait) need('profile.portrait.credit', p.portrait.credit.trim(), 'Enter the portrait photo credit.');
-  need('profile.portraitRights', p.portraitRights, 'Confirm you may share the portrait for review.');
 
   const liveWorks = publishing ? works.filter((item) => item.availability !== 'sold') : works;
   need('works', liveWorks.length >= MIN_WORKS && works.length <= MAX_WORKS,
@@ -166,7 +165,7 @@ export function checkDraft(draft, { publishing = false, checkEmail = true, polic
     }
     need(key + 'rights', w.rights, 'Confirm you may share this work and its images for review.');
   }
-  need('permissions.review', permissions.review, 'Confirm you have permission to submit these materials.');
+  need('permissions.review', permissions.review, 'Confirm you have permission to submit these artworks and their photos.');
   need('permissions.publicUse', permissions.publicUse, 'The artist’s permission is required to publish the profile and artwork.');
   if (legacy) need('permissions.commission', permissions.commission, 'Acknowledge the commission disclosure.');
   return issues;

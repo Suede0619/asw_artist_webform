@@ -12,7 +12,7 @@ Three DNS-only CNAME records in Cloudflare route to the Render service. Render m
 
 1. Submit a fictional artist profile, portrait and three available works through a test origin linked to a Neon test branch. Save the receipt reference.
 2. Open the staff desk, sign in, choose **Submissions**, and search by reference. The desk shows which storage backend it is using and counts stored photos.
-3. Open the submission. Confirm the profile, availability, prices, portrait, artwork previews and permissions. Click a preview to inspect it at a larger size.
+3. Open the submission. Confirm the profile, availability and prices. Check that the portrait appears without a caption or separate permission prompt. Verify artwork previews, credits and permissions. Click a preview to inspect it at a larger size.
 4. To approve a real submission, confirm editorial and image clearance, record the reason and choose **Publish**. The catalog gets the approved artist and artworks from `GET /api/catalog` on its next read. Sold works and withdrawals come down through the artist’s update flow.
 5. For a database check, open the correct project and branch in [Neon Console](https://console.neon.tech/). Open **Tables** under **Postgres database**. Inspect `applications` for the saved record and `assets` for the photo records. `publications` contains approved catalog snapshots. Use the staff desk to see photos. The original bytes and display previews live in the private `uploads` bucket in **Object Storage**.
 

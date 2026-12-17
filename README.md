@@ -29,7 +29,8 @@ React handles the multi-step form and reviewer interface. Vite builds the client
 - The artist enters email on the same page as the bio. The form checks its format at final submission. A private browser session lasts seven days. Profile and work changes save as the artist goes. Saves from a stale editor cannot overwrite a newer version.
 - When email delivery is configured, artists can request a private link from **Manage submission**. That link works once and expires in 24 hours. Opening it lets the artist return from a second browser. A verified address can request a fresh link at `/resume`.
 - Every photo must have at least 1,080 pixels on its longest side and fit within 12 MB and 52 megapixels. JPEG, PNG and WebP are supported. Export HEIC as JPEG for this release. Originals stay private. The app creates orientation-corrected JPEG previews with metadata removed.
-- Artists grant website permission before they submit. The reviewer verifies artwork details, permissions, image credits, availability, seller authority and any cultural access restrictions before publication.
+- Artists upload a portrait with no caption, photo credit or separate permission step. The form asks for a credit for each artwork photo and permission to share the work and its photos.
+- Artists grant website permission before they submit. The reviewer verifies artwork details, permissions, artwork photo credits, availability, seller authority and any cultural access restrictions before publication.
 - A reviewer can request a correction, approve and publish a submitted version, or unpublish the profile. A correction appears in the artist’s submission and can be emailed to a verified address. Reporting a sold work removes it and its images from the public feed. Withdrawal removes the profile and its public media without waiting for a reviewer.
 - Call requests are assigned to the configured owner. Set the queue to acknowledged, completed or closed as work is done. An artist’s call consent or submission never subscribes them to marketing.
 
@@ -66,6 +67,8 @@ Production config checks provide a guard against using the local email spool acc
 ### Catalog feed
 
 Read `GET /api/catalog` for a versioned JSON object with `version: 1` and an `artists` array. Each published artist has a stable slug and linked work objects. Prices use minor units and an explicit currency. Media `src` values are paths on the intake origin. The public feed and approved media can be read from another website. Keep time-to-live short or revalidate on each read so sales and withdrawals take effect. The published view contains no draft data, internal notes, private contact details, original uploads or permission evidence. Treat the published fields as text in the catalog renderer.
+
+Portraits include `id`, `src` and accessible `alt` text. Artwork images also include `credit`. The service omits portrait credits when reading older snapshots.
 
 ### Backups and retention
 

@@ -56,7 +56,7 @@ test('desktop invitation and callback make the correct offer and save the reques
   const prep = page.getByRole('region', { name: 'What to have ready' });
   await expect(prep.getByRole('listitem')).toHaveCount(3);
   await expect(prep).toContainText('Three to five works for sale');
-  await expect(prep).toContainText('Photo credits and permission');
+  await expect(prep).toContainText('Artwork photos. Credit the photographer for each work');
   await expect(prep).toContainText('1,080 pixels');
   await expect(prep).toContainText('12 MB');
   await expect(prep).toContainText('52 megapixels');
@@ -116,8 +116,10 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await expect(page.getByRole('alert')).toContainText('1,080 pixels');
     const image = await exampleImage(1080);
     await portrait.setInputFiles({ name: 'test-photo.jpg', mimeType: 'image/jpeg', buffer: image });
-    await page.getByLabel('Portrait credit').fill('Fictional credit');
-    await page.getByLabel('I have permission to share this portrait for review.').check();
+    await expect(page.getByRole('img', { name: 'Portrait', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Replace portrait')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove portrait' })).toBeVisible();
+    await expect(page.locator('.media-section input:not([type=file])')).toHaveCount(0);
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('heading', { name: 'Artwork', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save and exit' }).click();
@@ -141,7 +143,8 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await expect(resumed.getByRole('heading', { name: 'Artwork', exact: true })).toBeVisible();
     await resumed.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(resumed.getByLabel('Artist name')).toHaveValue('Mobile Test Artist');
-    await expect(resumed.getByLabel('Portrait credit')).toHaveValue('Fictional credit');
+    await expect(resumed.getByRole('img', { name: 'Portrait', exact: true })).toBeVisible();
+    await expect(resumed.locator('.media-section input:not([type=file])')).toHaveCount(0);
     await resumed.getByRole('button', { name: 'Continue' }).click();
     await expect(resumed.getByRole('heading', { name: 'Artwork', exact: true })).toBeVisible();
 
@@ -181,7 +184,7 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await acknowledgment.check();
     await resumed.getByRole('button', { name: 'Continue' }).click();
     await expect(resumed.getByRole('heading', { name: 'Review', exact: true })).toBeVisible();
-    await resumed.getByLabel('I have permission to submit these materials.').check();
+    await resumed.getByLabel('I have permission to submit these artworks and their photos.').check();
     await expect(resumed.getByText(/commission on completed artwork sales/)).toHaveCount(0);
     await expect(resumed.locator('a[href="/privacy"]')).toHaveCount(0);
     const submit = resumed.getByRole('button', { name: 'Submit my work' });
@@ -217,6 +220,11 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await curator.getByLabel('Review desk password').fill('fictional-review-password-for-browser-test');
     await curator.getByRole('button', { name: 'Sign in' }).click();
     await expect(curator.getByRole('heading', { name: 'Mobile Test Artist', exact: true })).toBeVisible();
+    const portraitPreview = curator.locator('.staff-photos figure').filter({ has: curator.getByAltText('Artist portrait') });
+    await expect(portraitPreview).toBeVisible();
+    await expect(portraitPreview.locator('figcaption')).toHaveCount(0);
+    await expect(curator.getByText('Portrait approved for review')).toHaveCount(0);
+    await expect(curator.locator('.staff-photos figcaption')).toHaveText(Array(3).fill('Fictional credit'));
     await curator.getByLabel('Decision note').fill('Fictional artwork clearance checked.');
     await curator.getByLabel(/I verified permissions/).check();
     await curator.getByRole('button', { name: 'Approve and publish' }).click();

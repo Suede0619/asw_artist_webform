@@ -36,7 +36,7 @@ export function PhotoPicker({ id, label, role, applicationId, onAdd, onBusy, dis
       await checkFile(item.file);
       setState({ progress: 0, busy: true });
       const saved = await uploadImage(item.file, role, item.key, applicationId, (progress) => setState({ progress, busy: true }));
-      onAdd({ id: saved.id, credit: '', alt: '' });
+      onAdd(role === 'portrait' ? { id: saved.id } : { id: saved.id, credit: '', alt: '' });
       setState({ message: 'Photo uploaded.' });
       setFile(null);
     } catch (failure) {
@@ -66,14 +66,16 @@ export function PhotoPicker({ id, label, role, applicationId, onAdd, onBusy, dis
   </div>;
 }
 
-export function PhotoCard({ media, title, id, issues = {}, onChange, onRemove, showAlt = true }) {
+export function PhotoCard({ media, title, id, issues = {}, onChange, onRemove }) {
   return <div className="photo-card">
     <img src={'/api/application/assets/' + media.id} alt={media.alt || title} loading="lazy" />
     <div className="stack compact">
-      <Field id={id + '.credit'} label={title + ' credit'} value={media.credit} maxLength={160}
-        required error={issues[id + '.credit']} onChange={(event) => onChange({ ...media, credit: event.target.value })} />
-      {showAlt && <Field id={id + '.alt'} label="Image description (optional)" value={media.alt} maxLength={250}
-        onChange={(event) => onChange({ ...media, alt: event.target.value })} />}
+      {onChange && <>
+        <Field id={id + '.credit'} label={title + ' credit'} value={media.credit} maxLength={160}
+          required error={issues[id + '.credit']} onChange={(event) => onChange({ ...media, credit: event.target.value })} />
+        <Field id={id + '.alt'} label="Image description (optional)" value={media.alt} maxLength={250}
+          onChange={(event) => onChange({ ...media, alt: event.target.value })} />
+      </>}
       <button className="text-button left" type="button" onClick={onRemove}>Remove {title.toLowerCase()}</button>
       {issues[id] && <p className="field-error" role="alert">{issues[id]}</p>}
     </div>

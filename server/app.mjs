@@ -7,6 +7,7 @@ import express from 'express';
 import { z } from 'zod';
 import { callbackSchema, campaignId, cleanEmail, MAX_BYTES, reportSchema, reviewerActionSchema, revisionSchema, saveSchema } from '../shared/intake.mjs';
 import { createStore } from './store.mjs';
+import { parsePublication } from './publications.mjs';
 import { createObjectMedia } from './object-media.mjs';
 import { IntakeError } from './errors.mjs';
 import { createEditorial } from './editorial.mjs';
@@ -357,7 +358,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     publicHeaders(res);
     const artists = getPublications ? getPublications() :
       (await db.prepare('SELECT data FROM publications ORDER BY published_at DESC').all())
-        .map((row) => JSON.parse(row.data));
+        .map((row) => parsePublication(row.data));
     res.json({ version: 1, artists });
   });
   api.get('/catalog/media/:id', async (req, res) => {

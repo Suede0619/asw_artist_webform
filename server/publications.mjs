@@ -1,5 +1,15 @@
 const REFRESH_INTERVAL = 15_000;
 
+// Older snapshots include portrait credits. Keep the original record intact.
+export function parsePublication(data) {
+  const artist = JSON.parse(data);
+  if (artist.portrait) {
+    const { id, src, alt } = artist.portrait;
+    artist.portrait = { id, src, alt };
+  }
+  return artist;
+}
+
 export function createPublicationFeed(db, { sandbox = false } = {}) {
   const select = db.prepare('SELECT app_id,data FROM publications ORDER BY published_at DESC');
   const soldWorks = sandbox && db.prepare("SELECT application_id,work_id FROM art_sandbox_orders WHERE state='paid'");
@@ -15,7 +25,7 @@ export function createPublicationFeed(db, { sandbox = false } = {}) {
       if (version !== generation) return;
       const sold=new Set(sales.map(row=>row.application_id+'/'+row.work_id));
       artists = rows.map(row => {
-        const artist=JSON.parse(row.data);
+        const artist=parsePublication(row.data);
         if (sold.size) artist.works=artist.works.map(work=>sold.has(row.app_id+'/'+work.id)?
           {...work,availability:'sold',sandboxSale:true}:work);
         return artist;

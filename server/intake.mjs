@@ -3,6 +3,7 @@ import {
   checkDraft, cleanEmail, emptyDraft, trustedLink, cents, POLICY_VERSION, campaignId, normalPhone, catalogMarket, artistCatalogUrl,
 } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
+import { parsePublication } from './publications.mjs';
 import { draftLinkRecipient, queueDraftLink, queuePublicationNotice, queueReceipt, queueReviewNotification } from './mail.mjs';
 import { DAY, HOUR, digest, rateLimit, secret } from './security.mjs';
 
@@ -47,8 +48,8 @@ function reference(id) {
 
 export function publicProjection(application, timestamp, slug) {
   const { profile: p, works } = JSON.parse(application.draft);
-  const asset = ({ id, credit, alt }, defaultAlt) => ({
-    id, src: '/api/catalog/media/' + id, credit: credit.trim(), alt: alt.trim() || defaultAlt,
+  const asset = ({ id, alt }, defaultAlt) => ({
+    id, src: '/api/catalog/media/' + id, alt: alt?.trim() || defaultAlt,
   });
   return {
     slug, name: p.name.trim(), city: p.city.trim(), market:catalogMarket(p.city), region: p.region.trim(), bio: p.bio.trim(),
@@ -62,7 +63,7 @@ export function publicProjection(application, timestamp, slug) {
       price: { amountMinor: cents(w.price), currency: w.currency },
       availability: 'available', verifiedAt: new Date(timestamp).toISOString(),
       seller:w.seller, galleryName:w.seller==='gallery' ? w.galleryName.trim() : null,
-      images: w.images.map((image) => asset(image, w.title.trim())),
+      images: w.images.map((image) => ({ ...asset(image, w.title.trim()), credit: image.credit.trim() })),
     })),
   };
 }
@@ -94,7 +95,13 @@ export function createIntake(db, config) {
   async function view(app) {
     const live = await publication.get(app.id);
     const draft = JSON.parse(app.draft);
-    const profile = live && JSON.parse(live.data);
+    // Saved drafts may predate the portrait-only upload.
+    delete draft.profile.portraitRights;
+    if (draft.profile.portrait) {
+      const { id, alt } = draft.profile.portrait;
+      draft.profile.portrait = { id, alt };
+    }
+    const profile = live && parsePublication(live.data);
     const catalogUrl = profile && artistCatalogUrl(config.catalogOrigin,profile);
     return {
       id: app.id, reference: reference(app.id), email: draft.profile.email, status: app.status, revision: app.revision,
@@ -281,7 +288,7 @@ export function createIntake(db, config) {
         .run(status, JSON.stringify(draft), now, id);
       const updated = await get(id);
       if (kind === 'sale' && live) {
-        const projection = JSON.parse(live.data);
+        const projection = parsePublication(live.data);
         projection.works = projection.works.filter((item) => item.id !== workId);
         projection.updatedAt = new Date(now).toISOString();
         await replacePublication(db, updated, projection, now);

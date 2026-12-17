@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import sharp from 'sharp';
 import { emptyWork, POLICY_VERSION } from '../shared/intake.mjs';
 import { createApp } from '../server/app.mjs';
+import { createPublicationFeed } from '../server/publications.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { prepareImage } from '../server/media.mjs';
 import { backupIntake } from '../scripts/backup.mjs';
@@ -120,6 +121,8 @@ test('a direct draft saves email with the profile and only opens through its own
   const submitted = await artist('/application/submit', 'POST', { revision: saved.content.revision }, headers);
   assert.equal(submitted.status, 422);
   assert.ok(submitted.content.fields['profile.email']);
+  assert.ok(submitted.content.fields['profile.portrait']);
+  assert.ok(!('profile.portraitRights' in submitted.content.fields));
   draft.profile.email = 'direct-draft@example.test';
   const completed = await artist('/application', 'PUT', { revision: saved.content.revision, draft }, headers);
   assert.equal(completed.status, 200);
@@ -184,12 +187,27 @@ test('legacy submissions retain their original terms through publication but req
     { revision, action: 'publish', clearance: true, note: 'Fictional clearance.' });
   const first = await publish(record.revision);
   assert.equal(first.status, 200);
+  assert.ok(!('portraitRights' in first.content.draft.profile));
+  assert.ok(!('credit' in first.content.draft.profile.portrait));
+  const snapshot = JSON.parse(app.db.prepare('SELECT data FROM publications WHERE app_id=?').get(record.id).data);
+  assert.ok(!('credit' in snapshot.portrait));
+  assert.equal(snapshot.portrait.alt, 'Test image');
+  snapshot.portrait.credit = 'Former portrait credit';
+  app.db.prepare('UPDATE publications SET data=? WHERE app_id=?').run(JSON.stringify(snapshot), record.id);
+  const feed = createPublicationFeed(app.db);
+  await feed.refresh();
+  for (const [profile] of [feed.read(), (await artist('/catalog')).content.artists]) {
+    assert.ok(!('credit' in profile.portrait));
+    assert.equal(profile.works[0].images[0].credit, 'Test credit');
+  }
   const again = await publish(first.content.revision);
   assert.equal(again.status, 200);
   assert.equal(again.content.policyVersion, legacyPolicy);
   assert.ok(again.content.draft.works.every((work) => !work.commissionAckVersion));
   const opened = await artist('/application/revise', 'POST', { revision: again.content.revision }, headers);
   assert.equal(opened.status, 200);
+  assert.ok(!('portraitRights' in opened.content.draft.profile));
+  assert.ok(!('credit' in opened.content.draft.profile.portrait));
   const rejected = await artist('/application/submit', 'POST', { revision: opened.content.revision }, headers);
   assert.equal(rejected.status, 422);
   for (const work of draft.works) {
@@ -231,12 +249,12 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
     const retry = await artist('/application/assets?role=' + role, 'POST', jpeg, requestHeaders);
     assert.equal(retry.status, 200);
     assert.equal(retry.content.id, first.content.id);
-    return { id: first.content.id, credit: 'Fictional photo credit', alt: 'Test image' };
+    return role === 'portrait' ? { id: first.content.id } : { id: first.content.id, credit: 'Fictional photo credit', alt: 'Test image' };
   };
   const portrait = await upload('portrait');
   const { draft } = record;
   draft.profile = { ...draft.profile, name: 'Sample Artist', phone: '505 555 0134', city: 'Rinconada',
-    bio: 'I make fictional pieces for testing.', portrait, portraitRights: true, studio: 'Private visit instructions.' };
+    bio: 'I make fictional pieces for testing.', portrait, studio: 'Private visit instructions.' };
   const privateMedia = await artist('/application/assets/' + portrait.id);
   assert.equal(privateMedia.status, 200);
   assert.equal(privateMedia.headers.get('cache-control'), 'no-store');
@@ -265,6 +283,8 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   const resume = await app.start(sameArtist, email, 'resume');
   const recovered = (await sameArtist('/session/redeem', 'POST', { token: resume })).content;
   assert.equal(recovered.draft.profile.bio, draft.profile.bio);
+  assert.deepEqual(recovered.draft.profile.portrait, portrait);
+  assert.ok(!('portraitRights' in recovered.draft.profile));
   assert.equal(recovered.draft.step, 'review');
   assert.equal(recovered.assets.length, 4);
 
@@ -274,6 +294,17 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   recovered.draft.permissions.publicUse = true;
   const galleryWork = recovered.draft.works[0];
   let revision = saved.content.revision;
+  galleryWork.images[0].credit = '';
+  galleryWork.rights = false;
+  const missingRights = await sameArtist('/application', 'PUT', { revision, draft: recovered.draft }, headers);
+  assert.equal(missingRights.status, 200);
+  revision = missingRights.content.revision;
+  const incompletePhotos = await sameArtist('/application/submit', 'POST', { revision }, headers);
+  assert.equal(incompletePhotos.status, 422);
+  assert.ok(incompletePhotos.content.fields['work.' + galleryWork.id + '.image.0.credit']);
+  assert.ok(incompletePhotos.content.fields['work.' + galleryWork.id + '.rights']);
+  galleryWork.images[0].credit = 'Fictional photo credit';
+  galleryWork.rights = true;
   for (const version of [undefined, legacyPolicy]) {
     galleryWork.commissionAckVersion = version;
     const incomplete = await sameArtist('/application', 'PUT', { revision, draft: recovered.draft }, headers);
@@ -343,6 +374,8 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(publicHeaders.get('access-control-allow-origin'), '*');
   assert.equal(catalog.artists.length, 1);
   assert.equal(catalog.artists[0].market, 'taos');
+  assert.deepEqual(catalog.artists[0].portrait, { id: portrait.id, src: '/api/catalog/media/' + portrait.id, alt: 'Portrait of Sample Artist' });
+  assert.equal(catalog.artists[0].works[0].images[0].credit, 'Fictional photo credit');
   assert.equal(catalog.artists[0].works[0].seller, 'gallery');
   assert.equal(catalog.artists[0].works[0].galleryName, 'Fictional Gallery');
   assert.doesNotMatch(JSON.stringify(catalog), /Private gallery contact/);

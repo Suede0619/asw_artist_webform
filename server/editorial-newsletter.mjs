@@ -97,8 +97,7 @@ export function createNewsletter(editorial, settings, getPublications, fetcher=f
     const week=Math.floor(Date.parse(date+'T12:00:00Z')/604800000);
     const profile=link ? profiles.find(candidate=>candidate.slug===link.artistSlug) : profiles[week%profiles.length];
     const artist=profile ? { title:profile.name, summary:short(profile.bio),city:artistMarket(profile),slug:profile.slug,
-      image:profile.portrait?.id ? '/api/catalog/media/'+profile.portrait.id : '', imageAlt:profile.portrait?.alt || profile.name,
-      ...(profile.portrait?.id && profile.portrait.credit ? { imageCredit:profile.portrait.credit } : {}) } : null;
+      image:profile.portrait?.id ? '/api/catalog/media/'+profile.portrait.id : '', imageAlt:profile.portrait?.alt || profile.name } : null;
     const slot=await db.prepare(`SELECT r.id,r.approved FROM editorial_slots s JOIN editorial_records r ON r.id=s.record_id
       WHERE s.issue_date=? AND s.state='paid' AND r.state='approved' AND r.revision=s.revision`).get(date);
     return { date,events,artist,sponsor:slot ? {...JSON.parse(slot.approved),recordId:slot.id} : null };
@@ -131,7 +130,9 @@ export function createNewsletter(editorial, settings, getPublications, fetcher=f
   async function get(date) {
     const row=await issueByDate.get(date);
     if (!row) throw new IntakeError(404,'Roundup not found.');
-    return { ...row,contents:JSON.parse(row.contents) };
+    const contents=JSON.parse(row.contents);
+    if (contents.artist) delete contents.artist.imageCredit;
+    return { ...row,contents };
   }
   async function markSent(row) {
     await db.prepare(`UPDATE editorial_issues SET state='sent',last_error=NULL,updated_at=?

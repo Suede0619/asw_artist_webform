@@ -50,13 +50,11 @@ function Profile({ profile, applicationId, change, issues, onBusy, busy }) {
       maxLength={1800} required />
     <fieldset className="media-section">
       <legend>Portrait</legend>
-      {profile.portrait && <PhotoCard media={profile.portrait} title="Portrait" id="profile.portrait" issues={issues} showAlt={false}
-        onChange={(photo) => change('portrait', photo)} onRemove={() => change('portrait', null)} />}
+      {profile.portrait && <PhotoCard media={profile.portrait} title="Portrait" id="profile.portrait" issues={issues}
+        onRemove={() => change('portrait', null)} />}
       <PhotoPicker id="profile.portrait" label={profile.portrait ? 'Replace portrait' : 'Upload a portrait'} role="portrait" applicationId={applicationId}
         onAdd={(photo) => change('portrait', photo)} onBusy={onBusy} disabled={busy}
         error={profile.portrait ? undefined : issues['profile.portrait']} />
-      <Check id="profile.portraitRights" label="I have permission to share this portrait for review."
-        checked={profile.portraitRights} change={(value) => change('portraitRights', value)} error={issues['profile.portraitRights']} required />
     </fieldset>
     <details className="details-block">
       <summary>Optional profile details</summary>
@@ -172,13 +170,13 @@ function ReviewSummary({ draft, issues, change, navigate }) {
     </div>
     <fieldset className="stack compact">
       <legend>Permissions</legend>
-      <Check id="permissions.review" label="I have permission to submit these materials."
+      <Check id="permissions.review" label="I have permission to submit these artworks and their photos."
         checked={permissions.review} change={(value) => change('review', value)} error={issues['permissions.review']} required />
       <Check id="permissions.publicUse"
-        label="I give ArtSouthwest permission to show the profile, works and credited image copies I submit on its website, subject to the limits below."
+        label="I give ArtSouthwest permission to publish my profile, artwork and artwork photos on its website, subject to the limits below."
         checked={permissions.publicUse} change={(value) => change('publicUse', value)}
         error={issues['permissions.publicUse']} required />
-      <TextArea id="permissions.limitations" label="Permission limits or credit instructions (optional)" rows={2}
+      <TextArea id="permissions.limitations" label="Permission limits or special instructions for artwork credits (optional)" rows={2}
         value={permissions.limitations} maxLength={800} onChange={(event) => change('limitations', event.target.value)} />
     </fieldset>
   </div>;
