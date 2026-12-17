@@ -10,8 +10,11 @@
 .listing-options > .actions:first-child { margin-top: .4rem; }
 .seller-item .listing-action { padding: .75rem 1rem; background: var(--paper); }
 .listing-action input { max-width: 14rem; min-width: 0; }
-.commission-group { border-top: 1px solid var(--rule); padding-block: .8rem; }
-.commission-group h3 { margin: 0; }
+.sale-transaction { min-width: 0; border-top: 1px solid var(--control-rule); padding-top: 1.125rem; }
+.sale-transaction + .sale-transaction, .commission-group + :is(.commission-group, .sale-transaction) { margin-top: .5rem; }
+.sale-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .125rem 1rem; margin-bottom: .35rem; }
+.seller-dashboard .sale-transaction h3 { margin: 0 0 .2rem; font-size: 1.55rem; }
+.sale-transaction .summary-list:last-child { margin-bottom: 0; }
 .seller-item .check-field, .seller-item .stack { margin-top: .6rem; }
 .seller-item .check { min-height: 2.0625rem; }
 .seller-item h3 { margin-bottom: .15rem; }

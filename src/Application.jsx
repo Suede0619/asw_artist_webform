@@ -482,6 +482,7 @@ function SubmissionStatus({ application, update }) {
     for (const item of application.publishedWorks) saleOptions.delete(item.id);
     for (const item of [...orders, ...directSales, ...delistings.filter(d => d.removed_at)]) saleOptions.delete(item.work_id);
   }
+  const artistName = application.draft.profile?.name?.trim();
   const title = { withdrawn: 'Submission withdrawn', published: 'Your profile is published',
     draft: 'Manage your draft', changes_requested: 'Manage your submission' }[application.status] || 'We received your work';
   const submitted = application.status === 'submitted';
@@ -499,7 +500,11 @@ function SubmissionStatus({ application, update }) {
   const approved = submitted && application.seller?.acceptedAt;
   return <Panel title={approved ? 'Your work is approved' : title}
     intro={approved ? 'Finish seller setup to publish your approved work in the test catalog.' : submitted ? receipt : undefined}>
-    <dl className="summary-list"><dt>Reference</dt><dd>{application.reference}</dd><dt>Status</dt><dd>{pilot ? sellerStatus(application) : submitted ? 'Submitted' : statuses[application.status]}</dd></dl>
+    <dl className="summary-list">
+      {artistName && <><dt>Artist</dt><dd>{artistName}</dd></>}
+      <dt>Reference</dt><dd>{application.reference}</dd>
+      <dt>Status</dt><dd>{pilot ? sellerStatus(application) : submitted ? 'Submitted' : statuses[application.status]}</dd>
+    </dl>
     {pilot && !withdrawn && <SellerDashboard application={application} update={update} busy={busy} setBusy={setBusy} />}
     {!pilot && application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">
       <a className="button secondary left" href={application.catalogUrl}>Open my public gallery</a>

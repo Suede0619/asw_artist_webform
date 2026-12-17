@@ -176,6 +176,13 @@ test('the seller dashboard shows each approval once and handles a sale during th
   await expect(page.getByText(/You canceled checkout/)).toBeVisible();
   await expect(button('Withdraw my submission')).toHaveCount(0);
   await expect(button('Pay $5.20 with Stripe')).toHaveCount(1);
+  const transactions = page.locator('article.sale-transaction');
+  await expect(transactions).toHaveCount(works.length);
+  for (const work of works) {
+    const transaction = transactions.filter({ has: page.locator('h3', { hasText: work.title }) });
+    await expect(transaction).toHaveCSS('border-top-style', 'solid');
+    await expect(transaction).not.toHaveCSS('border-top-width', '0px');
+  }
   await button('Pay $5.20 with Stripe').click();
   await expect(page.getByText(/Paid \$5.20 through Stripe/)).toBeVisible();
   await expect(button('Withdraw my submission')).toBeVisible();
@@ -380,6 +387,9 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await submit.click();
     await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');
     await expect(resumed.getByText(/will review it and decide which artists and works to feature/)).toBeVisible();
+    const summary = resumed.locator('.summary-list').first();
+    await expect(summary.locator('dt')).toHaveText(['Artist', 'Reference', 'Status']);
+    await expect(summary.locator('dd').first()).toHaveText('Mobile Test Artist');
     await resumed.goto(base + '/?campaign=taos-artists');
     await resumed.getByRole('link', { name: 'Manage my submission' }).click();
     await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');

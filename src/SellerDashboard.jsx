@@ -175,6 +175,17 @@ function Inventory({ application, send, busy }) {
   </section>;
 }
 
+function SaleTransaction({ channel, status, title, children }) {
+  return <article className="sale-transaction">
+    <div className="sale-meta">
+      <span className="seller-label">{channel}</span>
+      <span className="field-hint">{status}</span>
+    </div>
+    <h3>{title}</h3>
+    {children}
+  </article>;
+}
+
 function Commissions({ sales, busy, send }) {
   const groups = new Map();
   for (const sale of sales) {
@@ -186,19 +197,23 @@ function Commissions({ sales, busy, send }) {
     const first = items[0];
     const total = first.commission_total ?? first.fee;
     const paid = first.commission_status === 'paid';
-    return <article key={key} className="commission-group stack compact">
-      <h3>{items.length > 1 ? 'Off-site sales' : 'Off-site sale'} · {paid ? 'Commission paid' : 'Commission due'}</h3>
-      {items.map(sale => <div key={sale.work_id}>
-        <p><strong>{sale.title}</strong> · {dollars(sale.amount)} sale · {dollars(sale.fee)} commission</p>
+    return <div key={key} className="commission-group stack compact">
+      {items.map(sale => <SaleTransaction key={sale.work_id} channel="Off-site sale"
+        title={sale.title} status={paid ? 'Commission paid' : 'Commission due'}>
         <p className="field-hint">Reported {dateText(sale.reported_at)} Mountain Time</p>
-      </div>)}
+        <dl className="summary-list">
+          <dt>Artwork price</dt><dd>{dollars(sale.amount)}</dd>
+          <dt>Commission ({COMMISSION}%)</dt><dd>{dollars(sale.fee)}</dd>
+        </dl>
+      </SaleTransaction>)}
+      {items.length > 1 && <p className="field-hint">Combined commission for the {items.length} sales above</p>}
       {paid ? <p>Paid {dollars(total)} through Stripe · {dateText(first.paid_at)} Mountain Time</p> :
         first.commission_status === 'below_minimum' ?
           <p>{dollars(total)} outstanding. We’ll combine this with your next commission payment once the balance reaches Stripe’s {dollars(COMMISSION_MIN_CENTS)} minimum. If this was your last sale, use Request a correction to contact our team.</p> :
           <button type="button" className="button left" disabled={busy} onClick={() => send('commission', { workId: first.work_id })}>
             Pay {dollars(total)} with Stripe
           </button>}
-    </article>;
+    </div>;
   });
 }
 
@@ -220,9 +235,9 @@ function Sales({ seller, stripe, busy, send }) {
     {orders.map(item => {
       const order = stripe?.orders?.find(o => o.id === item.id);
       const tax = order?.tax ?? item.tax;
-      return <article key={item.id}>
-        <h3>{item.title} · Stripe sandbox</h3>
-        <p className="field-hint">{item.id.slice(0,8).toUpperCase()} · {order?.verified ? 'Verified with Stripe' : 'Transfer verification pending'}</p>
+      return <SaleTransaction key={item.id} channel="Website sale" title={item.title}
+        status={order?.verified ? 'Verified with Stripe' : 'Transfer verification pending'}>
+        <p className="field-hint">Stripe sandbox · Order {item.id.slice(0,8).toUpperCase()}</p>
         <dl className="summary-list">
           <dt>Artwork price</dt><dd>{dollars(item.amount)}</dd>
           <dt>Tax collected</dt><dd>{dollars(tax)}</dd>
@@ -234,7 +249,7 @@ function Sales({ seller, stripe, busy, send }) {
           <dt>ArtSouthwest net</dt><dd>{dollars(order?.platformNet)}</dd>
         </dl>
         {tax > 0 && <p className="field-hint">Your credit includes {dollars(tax)} in tax. You’re responsible for remitting it.</p>}
-      </article>;
+      </SaleTransaction>;
     })}
   </section>;
 }
