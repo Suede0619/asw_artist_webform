@@ -113,9 +113,10 @@ function WorkCard({ work, applicationId, index, count, active, toggle, edit, rem
       ]} />}
       <section className="listing-terms" aria-labelledby={prefix + 'terms'}>
         <h4 id={prefix + 'terms'}>Listing terms for this work</h4>
-        <p>ArtSouthwest earns a <strong>{COMMISSION}% commission</strong> if this work sells <strong>while listed</strong>. This applies whether the buyer purchases it on our site, directly from you or through a participating gallery, even if you find the buyer yourself.</p>
-        <p><strong>Delisting requires 90 days’ notice.</strong> The 90 days start when we receive your request to delist this work. It stays listed and the commission still applies during that time. If it sells, report the sale right away.</p>
-        <p>If a gallery represents this work, we’ll agree with you and the gallery on how to share the commission before we list it.</p>
+        <p>ArtSouthwest earns a <strong>{COMMISSION}% commission</strong> if this work sells <strong>while listed</strong>. The same rate applies to sales on the site, through a gallery or directly from you, even if you find the buyer yourself. Gallery fees are separate.</p>
+        <p>If we offer checkout for your work, your share is {100 - COMMISSION}% of the artwork price, less processing fees. We’ll send you any tax you’re responsible for remitting.</p>
+        <p>For a direct or gallery sale, report the final artwork price when you mark the work sold. You owe ArtSouthwest {COMMISSION}% of that price.</p>
+        <p>Removing an unsold work takes <strong>90 days</strong> from the day ArtSouthwest receives your request. The work stays listed and the {COMMISSION}% commission remains in effect during that time.</p>
         <p>You’ll review the seller agreement separately before we list your work.</p>
         <Check id={prefix + 'commissionAckVersion'} label="I’ve read the commission and delisting terms for this work."
           checked={work.commissionAckVersion === POLICY_VERSION} error={issues[prefix + 'commissionAckVersion']}

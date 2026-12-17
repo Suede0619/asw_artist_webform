@@ -164,8 +164,8 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       const terms = work.getByRole('region', { name: 'Listing terms for this work' });
       await expect(terms).toContainText('20% commission if this work sells while listed');
       await expect(terms).toContainText('even if you find the buyer yourself');
-      await expect(terms).toContainText('90 days start when we receive your request');
-      await expect(terms).toContainText('how to share the commission before we list it');
+      await expect(terms).toContainText('90 days from the day ArtSouthwest receives your request');
+      await expect(terms).toContainText('Gallery fees are separate');
       const read = terms.getByRole('checkbox');
       await expect(read).not.toBeChecked();
       await read.check();
