@@ -57,6 +57,7 @@ test('approval, per-work agreement and Stripe readiness gate publication and iss
   const accepted = await approve();
   assert.ok(accepted.seller.acceptedAt);
   assert.equal(accepted.status,'submitted');
+  assert.equal((await intake.previewArtists())[0].published, false);
   assert.equal((await intake.overview()).applications[0].accepted_at,accepted.seller.acceptedAt);
   await assert.rejects(approve(), {status:409});
   await assert.rejects(seller('onboard',{mode:'test'}), {status:409});
@@ -69,6 +70,7 @@ test('approval, per-work agreement and Stripe readiness gate publication and iss
   assert.equal(await live(),null);
   const publication = await seller('status');
   assert.equal(publication.status,'published');
+  assert.equal((await intake.previewArtists())[0].published, true);
   assert.ok(publication.seller.readyAt);
   assert.equal((await live()).works.length,3);
   assert.doesNotMatch(JSON.stringify(await live()),/agreedAt|@|commission|sandbox-artist/);

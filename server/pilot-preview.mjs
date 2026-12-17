@@ -15,7 +15,7 @@ export function installPilotPreview({ api, reviewer, intake, config }) {
   async function preview(req, res) {
     const id = z.uuid().parse(req.params.id);
     const all = await intake.previewArtists();
-    const profile = all.find(row => row.id === id)?.profile;
+    const { profile, published } = all.find(row => row.id === id) || {};
     if (!profile?.market) throw unavailable();
     const city = all.filter(row => row.profile.market === profile.market);
     const market = '/' + profile.market;
@@ -25,7 +25,7 @@ export function installPilotPreview({ api, reviewer, intake, config }) {
     for (const work of profile.works) pages.set('work/' + work.id, path + '/' + work.id);
     const route = req.params.work ? 'work/' + z.uuid().parse(req.params.work) : req.params.page;
     if (!profile.market || !pages.has(route)) throw unavailable();
-    const page = renderer.render(pages.get(route), city.map(row => row.profile), { artistOrigin: config.artistPublicUrl, mobileVisit: config.mobileVisit });
+    const page = renderer.render(pages.get(route), city.map(row => row.profile), { artistOrigin: config.artistPublicUrl, mobileVisit: config.mobileVisit, purchasePreview: { published } });
     const links = new Map([...pages].map(([name, url]) => [url, base + '/' + name]));
     for (const artist of city) {
       const artistPath = market + '/artists/' + artist.profile.slug;
@@ -33,7 +33,11 @@ export function installPilotPreview({ api, reviewer, intake, config }) {
       links.set(artistPath, preview + '/profile');
       for (const work of artist.profile.works) links.set(artistPath + '/' + work.id, preview + '/work/' + work.id);
     }
-    // No interactive scripts, form submissions, external requests or checkout.
+    // Only a published work may link out to its own catalog page. Checkout stays on the catalog host.
+    if (published && req.params.work) {
+      const purchase = pages.get(route) + '#purchase';
+      links.set(purchase, new URL(purchase, config.catalogOrigin).href);
+    }
     const html = page.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
       .replaceAll('src="/api/catalog/media/', 'src="/api/review/assets/')
       .replace(/href="([^"]*)"/g, (_, url) => {

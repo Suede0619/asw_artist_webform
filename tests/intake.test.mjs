@@ -506,3 +506,58 @@ test('pilot accounts require a verified invitation, preserve legacy mail and iso
   assert.equal(app.deliveries.length,2);
   assert(app.deliveries.every(msg=>msg.subject.startsWith('[ArtSouthwest test]') && msg.to===email));
 });
+
+test('collectors can request a private call for each available, published artwork', async (t) => {
+  const app = await setup(t, undefined, {
+    CATALOG_DIR: '.', PUBLIC_URL: 'https://catalog.example.test', MOBILE_VISIT_ENABLED: '1',
+    ART_STRIPE_SANDBOX: '1', ART_STRIPE_TEST_KEY: 'sk_test_fixture', ART_STRIPE_TEST_WEBHOOK: 'whsec_fixture',
+  });
+  const profile = { name: 'Example Artist', slug: 'example-artist', market: 'taos', works: [
+    { id: randomUUID(), title: 'Blue study', availability: 'available', seller: 'gallery', galleryName: 'Test Gallery' },
+    { id: randomUUID(), title: 'Orange study', availability: 'available', seller: 'artist' },
+    { id: randomUUID(), title: 'Sold study', availability: 'sold', seller: 'artist' },
+  ] };
+  const [gallery, direct, sold] = profile.works;
+  const buyer = app.client();
+  const endpoint = '/catalog/purchase-inquiry';
+  const data = { key: randomUUID(), artist: profile.slug, work: gallery.id, name: 'Test Collector', phone: '505-555-0101', consent: true };
+  const inquire = (changes = {}, headers) => buyer(endpoint, 'POST', { ...data, ...changes }, headers);
+  const artistHost = await setup(t, undefined, { CATALOG_ORIGIN: app.config.publicUrl });
+  assert.equal((await artistHost.client()(endpoint, 'POST', data)).status, 404);
+  assert.equal((await inquire({}, { Origin: 'https://outside.example' })).status, 403);
+  assert.equal((await inquire({}, { 'X-Intake-Request': '' })).status, 403);
+  assert.equal((await inquire({ consent: false })).status, 400);
+  assert.equal((await inquire({ question: 'Untrusted details' })).status, 400);
+  assert.equal((await inquire({ phone: '123' })).status, 422);
+  assert.equal((await inquire()).status, 409);
+  app.db.prepare(`INSERT INTO applications (id,campaign,status,revision,draft,created_at,updated_at)
+    VALUES ('example','direct','published',1,'{}',0,0)`).run();
+  app.db.prepare("INSERT INTO publications (app_id,slug,data,revision,published_at) VALUES ('example',?,?,1,0)")
+    .run(profile.slug, JSON.stringify(profile));
+  assert.equal((await inquire({ artist: 'other-artist' })).status, 409);
+  assert.equal((await inquire({ work: sold.id })).status, 409);
+  const response = await inquire();
+  assert.equal(response.status, 202);
+  assert.deepEqual(response.content, { accepted: true });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal((await inquire()).status, 202);
+  assert.equal((await inquire({ key: randomUUID(), phone: '(505) 555-0101' })).status, 202);
+  assert.equal((await inquire({ work: direct.id })).status, 202);
+  assert.equal((await buyer('/review')).status, 401);
+  assert.doesNotMatch(JSON.stringify((await buyer('/catalog')).content), /Test Collector|5550101/);
+  const staff = app.client();
+  await staff('/review/login', 'POST', { password: app.config.reviewerPassword });
+  const { callbacks, notifications } = (await staff('/review')).content;
+  assert.equal(callbacks.length, 2);
+  assert.equal(notifications.length, 0);
+  assert.ok(callbacks.every(row => row.consent_at && row.phone === '+15055550101' && row.owner === app.config.callbackOwner));
+  assert.match(callbacks.find(row => row.question.includes(gallery.id)).question, /Blue study.*Example Artist.*Test Gallery/);
+  assert.match(callbacks.find(row => row.question.includes(direct.id)).question, /Orange study.*Example Artist/);
+  app.db.prepare(`INSERT INTO art_sandbox_orders (id,application_id,work_id,buyer_id,seller_account,amount,fee,title,state,created_at)
+    VALUES ('order','example',?,'collector','test',100,20,'Orange study','reserved',0)`).run(direct.id);
+  assert.equal((await inquire({ work: direct.id })).status, 409);
+  app.db.prepare("UPDATE art_sandbox_orders SET state='paid' WHERE id='order'").run();
+  assert.equal((await inquire({ work: direct.id })).status, 409);
+  app.db.prepare("DELETE FROM publications WHERE app_id='example'").run();
+  assert.equal((await inquire()).status, 409);
+});
