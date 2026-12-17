@@ -225,9 +225,41 @@ legend { margin: 0 0 .85rem; font-family: var(--serif); font-size: 1.35rem; }
 .summary-list dd { margin: 0; overflow-wrap: anywhere; }
 .narrative { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.desk-bar, .desk-bar nav { display: flex; align-items: center; gap: .6rem 1.2rem; flex-wrap: wrap; }
-.desk-bar { justify-content: space-between; margin-block: 1.3rem; padding-block: .4125rem; border-block: 1px solid var(--rule); }
-.desk-bar [aria-current='page'] { color: var(--ink); text-decoration-thickness: 2px; }
+.desk-bar, .desk-bar nav, .desk-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.desk-bar {
+  justify-content: space-between; gap: .85rem 1.25rem; margin-block: 1.3rem;
+  padding-bottom: 1rem; border-bottom: 1px solid var(--rule);
+}
+.desk-bar button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+  min-height: 2.25rem; padding: .4375rem .875rem; font-size: .9375rem; font-weight: 700;
+  border: 1px solid var(--control-rule); background: transparent; color: var(--forest);
+}
+.desk-actions svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.75; }
+.desk-bar button[aria-current='page'] {
+  color: var(--white); background: var(--forest); border-color: var(--forest);
+}
+@media (hover: hover) {
+  .desk-bar button:hover { background: #e1e8e1; border-color: var(--forest); }
+  .desk-bar button[aria-current='page']:hover { background: var(--forest-hover); }
+}
+.desk-bar button:active, .desk-bar button[aria-current='page']:active {
+  background: #192e25; border-color: #192e25; color: var(--white);
+}
+@media (forced-colors: active) {
+  .desk-bar button[aria-current='page'] { border-color: Highlight; text-decoration: underline; }
+}
+@media (max-width: 51rem) {
+  .desk-bar { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .desk-bar nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .desk-actions { display: grid; grid-template-columns: 1fr 1fr; width: calc(50% - .25rem); justify-self: end; }
+  .desk-bar button { padding-inline: .5rem; }
+}
+@media (max-width: 32rem) {
+  .desk-bar nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .desk-actions { width: 100%; }
+  .desk-bar nav button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .metric-source { display: flex; max-width: 26rem; align-items: center; gap: .75rem; font-size: .9rem; }
 .metric-source select { width: auto; min-width: 0; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: .7rem; margin: 1.1rem 0 1.6rem; }
