@@ -194,6 +194,9 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await submit.click();
     await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');
     await expect(resumed.getByText(/will review it and decide which artists and works to feature/)).toBeVisible();
+    const summary = resumed.locator('.summary-list').first();
+    await expect(summary.locator('dt')).toHaveText(['Artist', 'Reference', 'Status']);
+    await expect(summary.locator('dd').first()).toHaveText('Mobile Test Artist');
     const noOverflow = await resumed.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(noOverflow).toBe(true);
     expect(errors).toEqual([]);

@@ -428,13 +428,18 @@ function SubmissionStatus({ application, update }) {
   }
   const current = application.draft.works.filter((work) => work.availability === 'available');
   const saleOptions = new Map([...application.publishedWorks, ...current].map(({ id, title }) => [id, title]));
+  const artistName = application.draft.profile?.name?.trim();
   const title = { withdrawn: 'Submission withdrawn', published: 'Your profile is published',
     draft: 'Manage your draft', changes_requested: 'Manage your submission' }[application.status] || 'We received your work';
   const submitted = application.status === 'submitted';
   const receipt = application.draft.permissions.publicUse ? SUBMISSION_RECEIPT :
     'Thank you for sharing your work. We need your permission before we can publish it.';
   return <Panel title={title} intro={submitted ? receipt : undefined}>
-    <dl className="summary-list"><dt>Reference</dt><dd>{application.reference}</dd><dt>Status</dt><dd>{submitted ? 'Submitted' : statuses[application.status]}</dd></dl>
+    <dl className="summary-list">
+      {artistName && <><dt>Artist</dt><dd>{artistName}</dd></>}
+      <dt>Reference</dt><dd>{application.reference}</dd>
+      <dt>Status</dt><dd>{submitted ? 'Submitted' : statuses[application.status]}</dd>
+    </dl>
     {application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">
       <a className="button secondary left" href={application.catalogUrl}>Open my public gallery</a>
       {application.publishedWorks.length>0 && <ul>
