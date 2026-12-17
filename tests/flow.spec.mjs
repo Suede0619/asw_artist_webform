@@ -23,6 +23,53 @@ async function latestLink(email) {
   return link;
 }
 
+test('the artist and staff pages share the sun beside the name and in the tab', async ({ page, request }) => {
+  for (const path of ['/', '/apply?campaign=taos-artists', '/callback', '/privacy', '/resume', '/review']) {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(path);
+    await expect(page.locator('link[rel=icon][type="image/svg+xml"]')).toHaveAttribute('href', '/favicon.svg');
+    await expect(page.locator('link[rel=icon][href="/favicon.ico"]')).toHaveCount(1);
+    await expect(page.locator('.footer-brand .wordmark')).toHaveText('ArtSouthwest');
+    if (path === '/') await expect(page.locator('.invitation-brand .wordmark')).toBeVisible();
+    for (const name of await page.locator('.wordmark').all()) {
+      await expect(name.locator('img')).toHaveAttribute('src', '/favicon.svg');
+      expect(await name.evaluate(async element => {
+        const [icon, label] = element.children;
+        await Promise.all([icon.decode(), document.fonts.ready]);
+        const a = icon.getBoundingClientRect(), b = label.getBoundingClientRect();
+        return a.width > 0 && a.left >= 0 && a.right < b.left && b.right <= innerWidth &&
+          Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 1;
+      })).toBe(true);
+    }
+  }
+  const svg = await request.get('/favicon.svg');
+  expect(svg.headers()['content-type']).toContain('image/svg+xml');
+  expect(await svg.text()).toContain('class="sun-mark"');
+  expect((await request.get('/favicon.ico')).ok()).toBe(true);
+});
+
+test('the artist account sun stays beside the name at phone and desktop sizes', async ({ page }) => {
+  await page.route('**/apply?campaign=taos-artists', async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('<body>', '<body data-artist-pilot>');
+    await route.fulfill({ response, body });
+  });
+  await page.goto('/apply?campaign=taos-artists');
+  const brand = page.locator('.access-brand .wordmark');
+  await expect(brand).toHaveText('ArtSouthwest');
+  for (const width of [320, 390, 761, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    expect(await brand.evaluate(async el => {
+      const [icon, label] = el.children;
+      await Promise.all([icon.decode(), document.fonts.ready]);
+      const a = icon.getBoundingClientRect(), b = label.getBoundingClientRect();
+      return a.width > 0 && a.width < 2 * b.height && a.right < b.left &&
+        b.right <= el.closest('div').getBoundingClientRect().right &&
+        Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 1;
+    })).toBe(true);
+  }
+});
+
 test('desktop invitation and callback make the correct offer and save the request', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

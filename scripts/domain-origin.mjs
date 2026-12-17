@@ -67,7 +67,7 @@ const catalog = createApp(atOrigin(catalogUrl, { mailEnabled: false, reviewerPas
 });
 publications = createPublicationFeed(catalog.db,{sandbox:Boolean(config.artStripe)});
 const sites = new Map();
-const artistAssets = /^\/(?:assets\/[^/]+|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
+const artistAssets = /^\/(?:assets\/[^/]+|favicon\.(?:ico|svg)|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
 const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|seller|report|assets(?:\/[^/]+)?))?)\/?$/;
 const catalogApi = /^\/api\/(?:health|catalog(?:\/media\/[^/]+)?|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
@@ -137,6 +137,9 @@ catalogSite.use((req, res, next) => {
   if (catalogApi.test(req.path)) return catalog.app(req, res);
   if (req.path.startsWith('/api/')) return noPage(res);
   next();
+});
+catalogSite.get(['/favicon.ico', '/favicon.svg'], (req, res) => {
+  res.sendFile(resolve('dist', req.path === '/favicon.svg' ? 'favicon.svg' : 'favicon.ico'), { maxAge: '1h' });
 });
 if (renderer) {
   if (config.editorial) catalogSite.get('/ArtSouthwest-wordmark.png', (_req,res) => {

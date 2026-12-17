@@ -8,13 +8,20 @@ export function route(path) {
   return campaign() === 'taos-artists' ? path + (path.includes('?') ? '&' : '?') + 'campaign=taos-artists' : path;
 }
 
+export function Wordmark() {
+  return <span className="wordmark">
+    <img src="/favicon.svg" alt="" width="48" height="40" />
+    <span>ArtSouthwest</span>
+  </span>;
+}
+
 export function Layout({ children }) {
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
     <main id="main" tabIndex="-1">{children}</main>
     <footer className="footer">
       <div className="shell footer-inner">
-        <a className="footer-brand" href={document.body.hasAttribute('data-artist-pilot') ? 'https://artsouthwest-mvp1-rehearsal.onrender.com/' : 'https://artsouthwest.com/'}>ArtSouthwest</a>
+        <a className="footer-brand" href={document.body.hasAttribute('data-artist-pilot') ? 'https://artsouthwest-mvp1-rehearsal.onrender.com/' : 'https://artsouthwest.com/'}><Wordmark /></a>
       </div>
     </footer>
   </>;

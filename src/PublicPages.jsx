@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PHOTO_GUIDE } from '../shared/intake.mjs';
 import { request } from './api.mjs';
-import { campaign, route, Panel, Field, Check, ErrorBox } from './ui.jsx';
+import { campaign, route, Panel, Field, Check, ErrorBox, Wordmark } from './ui.jsx';
 
 export function Landing() {
   const saved = new URLSearchParams(window.location.search).get('saved') === '1';
@@ -17,7 +17,7 @@ export function Landing() {
   return (
     <section className="shell invitation" aria-labelledby="invitation-title">
       <div className="hero-copy">
-        <p className="invitation-brand">ArtSouthwest</p>
+        <p className="invitation-brand"><Wordmark /></p>
         <h1 id="invitation-title">We’d like to feature your work in our first edition.</h1>
         <p>ArtSouthwest pairs a curated art catalog with an insider’s guide to Taos and Santa Fe. Collectors and tourists can discover your work and plan a visit to a gallery or studio.</p>
         <p>Our team reviews every submission and selects the artists and works for each edition.</p>

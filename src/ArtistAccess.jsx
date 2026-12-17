@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { request } from './api.mjs';
-import { ErrorBox, Field, route } from './ui.jsx';
+import { ErrorBox, Field, route, Wordmark } from './ui.jsx';
 import { Application } from './Application.jsx';
 import './artist-access.css';
 
@@ -34,7 +34,7 @@ export function ArtistAccess() {
   const sent = step==='sent';
   return <section className="shell artist-access">
     <div>
-      <a className="access-brand" href={route('/')}>ArtSouthwest</a>
+      <a className="access-brand" href={route('/')}><Wordmark /></a>
       <h1>{sent?'Check your inbox':resume?'Welcome back.':'Create your artist account'}</h1>
       {sent ? <>
         <p role="status">If <strong>{email}</strong> is on the rehearsal list, you’ll receive a private link. Open it to {resume?'return to your dashboard':'verify your email and start your profile'}.</p>
