@@ -1,5 +1,5 @@
 import { PatronDesk } from './PatronDesk.jsx';
-import { sellerStatus } from './SellerDashboard.jsx';
+import { sellerStatus, soldWorks } from './SellerDashboard.jsx';
 import { EditorialDesk } from './EditorialDesk.jsx';
 import React, { useEffect, useState } from 'react';
 import { request } from './api.mjs';
@@ -52,11 +52,20 @@ function ApplicationReview({ item, close, change }) {
   const [clearance, setClearance] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const { profile, works, permissions } = item.draft;
+  const { profile, permissions } = item.draft;
   const pilot = item.artistPilot;
   const canPreview = item.preview && ['submitted', 'published'].includes(item.status);
   const previewBase = '/api/review/preview/' + item.id + '/';
   const published = item.status === 'published' && item.isPublished;
+  // The submitted draft can still say available after a sale or a completed delisting.
+  const sold = pilot ? soldWorks(item.seller) : new Set();
+  const works = item.draft.works.map(work => {
+    if (sold.has(work.id)) return { ...work, availability: 'Sold' };
+    if (pilot && item.seller.delistings.some(d => d.work_id === work.id && d.removed_at)) {
+      return { ...work, availability: 'Delisted' };
+    }
+    return work;
+  });
 
   async function decide(action) {
     setBusy(true);

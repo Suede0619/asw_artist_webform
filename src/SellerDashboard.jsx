@@ -72,7 +72,7 @@ function ListingActions({ work, seller, send, busy }) {
   </div>;
 }
 
-function soldWorks(seller) {
+export function soldWorks(seller) {
   return new Set([...seller.orders.filter(o => o.state === 'paid'), ...seller.directSales].map(o => o.work_id));
 }
 

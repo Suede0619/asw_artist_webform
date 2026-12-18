@@ -26,7 +26,15 @@ test('staff actions stay visible on a phone and give feedback across the review 
   const item = {
     id, status: 'published', isPublished: true, preview: true, reports: [], history: [],
     catalogUrl: 'https://catalog.example.test/taos/artists/test-artist',
-    draft: { profile: { name: 'Test Artist' }, works: [work], permissions: {} },
+    artistPilot: true,
+    seller: {
+      orders: [{work_id:'checkout', state:'paid'}, {work_id:work.id, state:'reserved'}],
+      directSales: [{work_id:'direct', title:'Off-site work', amount:10000, fee:2000}],
+      delistings: [{work_id:'removed', title:'Ended listing', removed_at:Date.now()}],
+    },
+    draft: { profile: { name: 'Test Artist' }, works: [work,
+      { ...work, id:'checkout', title:'Paid work' }, { ...work, id:'direct', title:'Off-site work' },
+      { ...work, id:'removed', title:'Ended listing' }], permissions: {} },
   };
   const dashboard = { applications: [], callbacks: [], notifications: [], metrics: {}, editorialEnabled: true };
   await page.route('**/api/review', route => route.fulfill({ json: dashboard }));
@@ -36,6 +44,9 @@ test('staff actions stay visible on a phone and give feedback across the review 
   const link = name => page.getByRole('link', { name, exact: true });
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/review?application=' + id);
+  await expect(page.locator('.desk-detail article').getByText('Sold', {exact:true})).toHaveCount(2);
+  await expect(page.locator('.desk-detail article').getByText('Delisted', {exact:true})).toHaveCount(1);
+  await expect(link('Preview artwork page')).toHaveCount(1);
   const back = button('Back to submissions');
   await expectControl(back);
   const gallery = link('Open public artist gallery');
