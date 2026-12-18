@@ -136,6 +136,7 @@ test('the seller dashboard shows each approval once and handles a sale during th
   expect(inputs[0]).toMatchObject({ action: 'agree', version: SELLER_VERSION, works: works.map(w => w.id) });
   await expect(button('Report a sold work')).toHaveCount(0);
   await expect(button('Withdraw my submission')).toHaveCount(0);
+  await expect(page.getByText(/You can withdraw your submission/)).toHaveCount(0);
   await expect(button('Delist / Sold · Mesa at Noon')).toHaveCount(0);
   await expect(page.getByText('$1.08')).toBeVisible();
   await expect(page.getByText('$0.55 · pending')).toBeVisible();

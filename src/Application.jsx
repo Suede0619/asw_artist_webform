@@ -542,7 +542,7 @@ function SubmissionStatus({ application, update }) {
       <div role="status">{linkFeedback}</div>
     </section>}
     {feedback && <p role="status" className="notice">{feedback}</p>}
-    {!withdrawn && <section className="stack compact review-block" aria-labelledby="submission-updates">
+    {!withdrawn && actions.length > 0 && <section className="stack compact review-block" aria-labelledby="submission-updates">
       <h2 id="submission-updates">Updates to your submission</h2>
       <ul className="submission-actions">
         {actions.map(item => <li key={item.kind}>
@@ -564,7 +564,6 @@ function SubmissionStatus({ application, update }) {
           </div>
         </li>)}
       </ul>
-      {withdrawalBlocked && <p className="field-hint">You can withdraw your submission once all listings have ended and you’ve paid any outstanding commissions.</p>}
     </section>}
     <ErrorBox error={error} />
     <div className="actions next-actions">{pilot && <span className="field-hint">Signed in as {application.email}</span>}
