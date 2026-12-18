@@ -126,6 +126,7 @@ export function loadConfig(env = process.env) {
     databaseUrl, objectStorage: databaseUrl ? storage : null,
     catalogOrigin: env.CATALOG_ORIGIN || (production ? 'https://artsouthwest.com' : publicUrl.origin),
     catalogDir: env.CATALOG_DIR ? resolve(env.CATALOG_DIR) : null,
+    mapsEmbedKey: env.GOOGLE_MAPS_EMBED_KEY || '', // Public browser key restricted to Maps Embed and this catalog origin.
     itineraryKey: env.ITINERARY_OPENAI_API_KEY || '',
     itineraryModel: env.ITINERARY_OPENAI_MODEL || 'gpt-4o-mini',
     production, port, host, publicUrl: publicUrl.origin, secureCookie: publicUrl.protocol === 'https:',

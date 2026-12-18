@@ -37,5 +37,4 @@
   .seller-item { grid-template-columns: 3.2rem minmax(0, 1fr); column-gap: .65rem; }
   .seller-item img { width: 3.2rem; height: 3.2rem; grid-row: 1; }
   .seller-item > .listing-options { grid-column: 1 / -1; }
-  .seller-dashboard .button { width: 100%; }
 }

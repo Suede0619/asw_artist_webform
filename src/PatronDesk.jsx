@@ -36,7 +36,7 @@ export function PatronDesk({ refreshKey }) {
     <p>These totals cover signed-in accounts. Device-only saves and visits stay on each visitor’s device.</p>
     <div className="staff-columns">
       <Counts title="Visit planning" items={[['Accounts with saves',planning.accountsWithSaves],
-        ['Dated itineraries',planning.datedItineraries],['Calendar bookmarks',planning.eventBookmarks]]}/>
+        ['Dated routes',planning.datedItineraries],['Calendar bookmarks',planning.eventBookmarks]]}/>
       <Counts title="My Collection" items={[['Private works',collection.private],['Shared works',collection.public],
         ['Listed for test offers',collection.sale]]}/>
       <Counts title="Collector offers" items={Object.entries(offerStates).map(([key,label])=>[label,offers[key]])}/>
@@ -47,9 +47,9 @@ export function PatronDesk({ refreshKey }) {
           <h3>Patron access</h3>
           <p>{data.signInAvailable?'Sign-in configured':'Device-only planning'} · {data.voicePlannerAI?'Spark model configured':'Spark uses catalog suggestions'}</p>
           {catalogOrigin && <div className="actions">
-            {[['/saved','Overview'],['/saved#saved','Saved'],['/saved#itineraries','My Itineraries'],
+            {[['/saved','Overview'],['/saved#saved','Saved'],['/saved#routes','My Routes'],
               ['/saved#collection','My Collection'],['/saved#account','Account'],
-              ['/discover','Spark'],['/discover?tab=lineup','Lineup']].map(([path,title]) =>
+              ['/routes','Spark'],['/discover','Discover'],['/discover?tab=events','What’s On']].map(([path,title]) =>
               <a className="button secondary" key={path} href={new URL(path,catalogOrigin).href} target="_blank" rel="noreferrer">{title}</a>)}
           </div>}
         </section>

@@ -7,23 +7,26 @@ import { IntakeError } from './errors.mjs';
 import { assetDirectory, mediaPath, prepareImage, writeAsset } from './media.mjs';
 import { installArtStripe } from './art-stripe.mjs';
 import { authResult, visitorIdentity } from './visit-account.mjs';
-import { itineraryCity, itineraryStart } from './itinerary.mjs';
+import { itineraryCity, itineraryStart, points } from './itinerary.mjs';
 
 const uuid = z.uuid();
 const short = z.string().trim().max(120);
 const note = z.string().trim().min(1).max(1000);
 const money = z.number().int().min(100).max(10_000_000);
 const point = z.tuple([z.number().min(35).max(37), z.number().min(-107).max(-105)]);
+const routeCategory = z.enum(['art','galleries','experiences','events','food','lodging']);
+const listingPath = z.string().max(260).regex(/^\/(?:taos|santa-fe)\/(?:(?:whats-on|galleries|experiences|food|lodging)\/[a-z0-9-]+|artists\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)$/i);
 const route = z.object({
   mode:z.enum(['suggested','ai']), note:z.string().max(400), origin:z.string().max(120).optional(),
   originPoint:point.optional(),
   map:z.url().refine(value=>value.startsWith('https://www.google.com/maps/dir/')).optional(),
   stops:z.array(z.object({
-    id:z.string().max(40), name:short, street:short, source:z.url().refine(value=>value.startsWith('https://')),
+    id:z.string().max(40), href:listingPath.optional(), kind:routeCategory.optional(),
+    name:z.string().max(260), street:z.string().max(260), source:z.url().refine(value=>value.startsWith('https://')),
     time:z.string().regex(/^\d{2}:\d{2}$/), endTime:z.string().regex(/^\d{2}:\d{2}$/),
     point:point.optional(), duration:z.number().int(), travelMinutes:z.number().int(), wait:z.number().int(),
     reason:z.string().max(500), availability:z.string().max(500),
-  })).max(3),
+  })).max(8),
 }).transform(plan=>{
   if (plan.origin !== 'Your location' && plan.origin !== 'Your original starting point') return plan;
   const { map,originPoint, ...withoutLocation }=plan;
@@ -38,12 +41,13 @@ const preference = z.object({
     }).optional(),
     trips:z.array(z.object({
       id:uuid,name:short.min(1),stops:z.array(z.object({
-        day:z.iso.date(),href:z.string().max(260).regex(/^\/(taos|santa-fe)\/(whats-on|galleries|experiences|food|lodging)\/[a-z0-9-]+$/i),
+        day:z.iso.date(),href:listingPath,duration:z.number().int().min(5).max(720).optional(),
       })).max(60),
     })).max(24).optional(),
     plans: z.array(z.object({
       id: uuid, name: short, input: z.object({
         date:z.iso.date(), startTime:z.string().max(5), start:itineraryStart, city:itineraryCity.optional(),
+        interests:z.array(routeCategory).max(6).optional(),
         hours:z.string().max(3), interest:z.enum(['mixed','art','history']), transport:z.enum(['walk','drive']),
       }), plan: route, tomorrow: route.optional(),
     })).max(12).default([]),
@@ -113,7 +117,9 @@ export function installVisit({ api, app, db, config, media, requireRate, onInven
   installArtStripe({ app,router,config,db,member,identity,requireRate,onInventoryChange });
   router.get('/session', async (req,res) => {
     const user=await identity(req,res,true);
-    res.json({ user:user?{id:user.id,name:user.name}:null, signInAvailable:Boolean(auth), demo:config.mobileDemo,
+    res.json({ user:user?{id:user.id,name:user.name}:null, signInAvailable:Boolean(auth), demo:config.mobileDemo, waypoints:points,
+      ...(config.mapsEmbedKey ? {mapsEmbedKey:config.mapsEmbedKey} : {}),
+      ...(config.itineraryKey ? {aiAvailable:true} : {}),
       ...(config.artStripe?{artStripe:true}:{}) });
   });
   router.post('/sign-in/code', async (req,res) => {

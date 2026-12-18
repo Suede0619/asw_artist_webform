@@ -114,6 +114,8 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     }
     next();
   });
+  // A patron sync can include 24 manual routes plus 12 two-day Spark schedules.
+  api.put('/visit-app/state', express.json({ limit: '768kb' }));
   api.use(express.json({ limit: '80kb' }));
 
   api.get('/health', async (_req, res) => {
@@ -121,12 +123,13 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     res.json({ status: 'ok' });
   });
 
-  api.post('/itinerary', async (req, res) => {
+  api.post(['/routes','/itinerary'], async (req, res) => {
     if (!config.catalogDir) throw new IntakeError(404, 'Not found.');
     await requireRate(req, 'itinerary-ip', 15);
     const input = itineraryRequest.parse(req.body);
     const useModel = config.itineraryKey && await rateLimit(db, config.mailKey, 'itinerary-model', 'global', 60, DAY);
-    res.json(await planItinerary(input, { ...config, itineraryKey: useModel ? config.itineraryKey : '' }));
+    const calendar = editorial ? (await editorial.calendar()).upcoming : [];
+    res.json(await planItinerary(input, { ...config, itineraryKey: useModel ? config.itineraryKey : '' }, { calendar }));
   });
 
   api.post('/visit', async (req, res) => {
