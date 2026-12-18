@@ -54,7 +54,10 @@ test('sign-in delegates the code and account sync enforces identity and version'
   const verified=await request('/sign-in',{method:'POST',json:{email,otp:'123456'}});
   assert.equal(verified.status,204);
   assert.match(verified.headers.get('set-cookie'),/^fixture=seller;/);
-  const state={decisions:{'/taos/galleries/house-of-fire':'saved'},plans:[]};
+  const state={decisions:{'/taos/galleries/house-of-fire':'saved'},plans:[],
+    profile:{name:'A visitor',city:'taos',interests:['Gallery','Event']},following:['a'.repeat(24)],
+    trips:[{id:randomUUID(),name:'Weekend',stops:[{href:'/taos/whats-on/example',day:'2027-01-12'}]}]};
+  assert.equal((await request('/state',{owner:'buyer',method:'PUT',json:{viewer:'seller',version:0,state}})).status,401);
   const write={owner:'seller',method:'PUT',json:{version:0,state}};
   assert.deepEqual(await (await request('/state',write)).json(),{version:1});
   assert.equal((await request('/state',write)).status,409);
@@ -70,7 +73,7 @@ test('photos follow collection visibility and only offer participants can transf
   assert.equal(upload.status,201,await upload.clone().text());
   const {id:photo}=await upload.json();
   const item=randomUUID(), path='/works/'+item;
-  const draft={title:'Fictional clay study',visibility:'private',photoIds:[photo],notes:'Private provenance note'};
+  const draft={title:'Fictional clay study',visibility:'private',photoIds:[photo],notes:'Private provenance note',cost:3000,acquired:'2026-11-01',provenance:'Private source'};
   assert.equal((await request(path,{owner:'seller',method:'PUT',json:draft})).status,200);
   assert.equal((await request('/photos/'+photo,{owner:'buyer'})).status,404);
   assert.equal((await request('/photos/'+photo,{owner:'seller'})).status,200);
@@ -78,7 +81,9 @@ test('photos follow collection visibility and only offer participants can transf
   const market={...draft,visibility:'sale',price:15000,alt:'Fictional clay study',clearance:true};
   assert.equal((await request(path,{owner:'seller',method:'PUT',json:market})).status,200);
   assert.equal((await request('/photos/'+photo,{owner:'buyer'})).status,200);
-  assert.equal((await (await request('/works',{owner:'buyer'})).json()).others[0].notes,undefined);
+  const publicWork=(await (await request('/works',{owner:'buyer'})).json()).others[0];
+  assert.match(publicWork.collector,/^[a-f0-9]{24}$/);
+  for(const key of ['notes','acquired','cost','provenance','owner_id','clearance'])assert.equal(publicWork[key],undefined);
   const start={id:randomUUID(),workId:item,message:'Fictional buyer question',amount:10000};
   const started=await request('/offers',{owner:'buyer',method:'POST',json:start});
   assert.equal(started.status,201);
@@ -99,6 +104,8 @@ test('photos follow collection visibility and only offer participants can transf
   assert.equal(bought.mine[0].id,item);
   assert.equal(bought.mine[0].visibility,'private');
   assert.equal(bought.mine[0].notes,'');
+  assert.equal(bought.mine[0].cost,12000);
+  assert.notEqual(bought.mine[0].provenance,'Private source');
   assert.equal((await request('/photos/'+photo,{owner:'buyer'})).status,200);
   assert.equal((await request('/photos/'+photo,{owner:'observer'})).status,404);
   assert.equal((await (await request('/offers',{owner:'buyer'})).json())[0].state,'complete');

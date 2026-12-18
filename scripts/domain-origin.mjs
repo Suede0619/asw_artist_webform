@@ -158,9 +158,11 @@ if (renderer) {
   }));
   catalogSite.get(/^(?!\/assets\/).*$/, async (req, res) => {
     const path = getPage(req);
+    const query = new URL(req.originalUrl, catalogUrl).searchParams;
     let editorial = null;
     if (catalog.editorial) {
-      const needsCalendar = /^\/(?:$|discover$|plan$|saved$|(?:taos|santa-fe)(?:$|\/whats-on(?:\/|$)))/.test(path);
+      const needsCalendar = ['/', '/discover', '/plan', '/saved'].includes(path) ||
+        /^\/(taos|santa-fe)(?:$|\/whats-on(?:\/|$))/.test(path);
       const date = /^\/weekly\/(\d{4}-\d{2}-\d{2})$/.exec(path)?.[1];
       const issueList = path === '/weekly' ? (await catalog.newsletter.list()).filter(issue=>issue.state==='sent') : [];
       const issue = date ? await catalog.newsletter.get(date).catch(error => {
@@ -174,7 +176,7 @@ if (renderer) {
     }
     const page = renderer.render(path, renderer.usesPublications(path) ? publications.read() : [],
       { artistOrigin:artistUrl,editorial,mobileVisit:config.mobileVisit,mobileDemo:config.mobileDemo,
-        artCheckout:Boolean(config.artStripe),query:new URL(req.originalUrl,catalogUrl).searchParams });
+        artCheckout:Boolean(config.artStripe),query });
     res.status(page.status).type('html').send(page.html);
   });
 } else catalogSite.use(express.static(publicCatalogDir, { dotfiles: 'deny', cacheControl: false }));
@@ -248,6 +250,19 @@ const queue = mailEnabled ? setInterval(() => {
   artist.outbox.pump().catch(() => console.error('The transactional email queue needs attention.'));
 }, 2000) : null;
 queue?.unref();
+// A calendar-only installation must never reconcile ads or send mail.
+let calendarRun;
+function refreshCalendar() {
+  if (calendarRun) return;
+  calendarRun=catalog.newsletter.calendarJobs()
+    .catch(()=>console.error('Calendar refresh needs attention.'))
+    .finally(()=>{calendarRun=null;});
+}
+const calendarQueue=config.editorial?.calendarJobs ? setInterval(refreshCalendar,300_000) : null;
+if (calendarQueue) {
+  calendarQueue.unref();
+  refreshCalendar();
+}
 let editorialRun;
 const editorialQueue = config.editorial?.jobs ? setInterval(() => {
   if (editorialRun) return;
@@ -260,10 +275,11 @@ editorialQueue?.unref();
 function stop() {
   if (delistingTimer) clearInterval(delistingTimer);
   if (queue) clearInterval(queue);
+  if (calendarQueue) clearInterval(calendarQueue);
   if (editorialQueue) clearInterval(editorialQueue);
   server.close(async () => {
     await artist.outbox.drain()?.catch(() => null);
-    await editorialRun;
+    await Promise.all([editorialRun,calendarRun]);
     await Promise.all(appInstances.map(instance => instance.db.close()));
   });
 }

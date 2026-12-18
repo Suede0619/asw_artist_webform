@@ -18,7 +18,7 @@ export function Application() {
     const load = manage ? request('/application') : request('/application', 'POST', { campaign: campaign() });
     load.then(setApplication).catch(setError);
   }, [manage]);
-  if (manage && error?.status === 401) return <Panel title="Return to your submission"
+  if (manage && error?.status === 401) return <Panel illustrated title="Return to your submission"
     intro="Open this page in the browser where you’re still signed in, or use your saved private link.">
     <div className="actions">
       {!document.body.hasAttribute('data-email-unavailable') &&
@@ -26,7 +26,7 @@ export function Application() {
       <a className="button secondary" href={route('/')}>Back to the artist invitation</a>
     </div>
   </Panel>;
-  if (error) return <Panel title="Open your submission">
+  if (error) return <Panel illustrated title="Open your submission">
     <ErrorBox error={error} />
     <a className="button" href={route(manage ? '/resume' : '/apply')}>{manage ? 'Recover my submission' : 'Try again'}</a>
   </Panel>;
@@ -46,38 +46,41 @@ function Profile({ profile, applicationId, account, change, issues, onBusy, busy
     id: 'profile.' + key, value: profile[key], error: issues['profile.' + key],
     onChange: (event) => change(key, event.target.value),
   });
-  return <div className="stack">
-    <p className="intro small">Introduce readers to your practice.</p>
-    <InputGroup get={get} fields={[
-      ['name', 'Artist name', { maxLength: 120, autoComplete: 'name', required: true }],
-      ['phone', 'Phone number', { type: 'tel', maxLength: 32, autoComplete: 'tel', required: true }],
-      ['city', 'City or town', { maxLength: 120, autoComplete: 'address-level2', required: true }],
-      ['region', 'State or region', { maxLength: 100, autoComplete: 'address-level1', required: true }],
-    ]} />
-    <Field {...get('email')} label="Email address" readOnly={account} type="email" autoComplete="email" maxLength={254} required />
-    <p className="field-hint">We use your email and phone to contact you about your feature. We keep those details private. You can provide a separate link for public inquiries.</p>
-    <TextArea {...get('bio')} label="Short artist bio" hint="A few sentences about your practice, materials and where you work."
-      maxLength={1800} required />
-    <fieldset className="media-section">
-      <legend>Portrait</legend>
-      {profile.portrait && <PhotoCard media={profile.portrait} title="Portrait" id="profile.portrait" issues={issues}
-        onRemove={() => change('portrait', null)} />}
-      <PhotoPicker id="profile.portrait" label={profile.portrait ? 'Replace portrait' : 'Upload a portrait'} role="portrait" applicationId={applicationId}
-        onAdd={(photo) => change('portrait', photo)} onBusy={onBusy} disabled={busy}
-        error={profile.portrait ? undefined : issues['profile.portrait']} />
-    </fieldset>
-    <details className="details-block">
-      <summary>Optional profile details</summary>
-      <div className="stack">
-        <InputGroup get={get} fields={[
-          ['pronouns', 'Pronouns (optional)', { maxLength: 60 }],
-          ['website', 'Artist website (optional)', { type: 'url', autoComplete: 'url', maxLength: 350, placeholder: 'https://' }],
-          ['contactLink', 'Public inquiry link (optional)', { type: 'url', maxLength: 350, placeholder: 'https://' }],
-        ]} />
-        <TextArea {...get('studio')} label="Studio visit notes (optional)" maxLength={500} rows={2}
-          hint="Share hours or appointment information. These notes stay private while we review." />
-      </div>
-    </details>
+  return <div className="artist-columns">
+    <div className="stack">
+      <InputGroup get={get} fields={[
+        ['name', 'Artist name', { maxLength: 120, autoComplete: 'name', required: true }],
+        ['phone', 'Phone number', { type: 'tel', maxLength: 32, autoComplete: 'tel', required: true }],
+        ['city', 'City or town', { maxLength: 120, autoComplete: 'address-level2', required: true }],
+        ['region', 'State or region', { maxLength: 100, autoComplete: 'address-level1', required: true }],
+      ]} />
+      <Field {...get('email')} label="Email address" readOnly={account} type="email" autoComplete="email" maxLength={254} required />
+      <p className="field-hint">We use your email and phone to contact you about your feature. We keep those details private. You can provide a separate link for public inquiries.</p>
+      <details className="details-block">
+        <summary>Optional profile details</summary>
+        <div className="stack">
+          <InputGroup get={get} fields={[
+            ['pronouns', 'Pronouns (optional)', { maxLength: 60 }],
+            ['website', 'Artist website (optional)', { type: 'url', autoComplete: 'url', maxLength: 350, placeholder: 'https://' }],
+            ['contactLink', 'Public inquiry link (optional)', { type: 'url', maxLength: 350, placeholder: 'https://' }],
+          ]} />
+          <TextArea {...get('studio')} label="Studio visit notes (optional)" maxLength={500} rows={2}
+            hint="Share hours or appointment information. These notes stay private while we review." />
+        </div>
+      </details>
+    </div>
+    <div className="stack">
+      <TextArea {...get('bio')} label="Short artist bio" hint="A few sentences about your practice, materials and where you work."
+        maxLength={1800} required />
+      <fieldset className="media-section">
+        <legend>Portrait</legend>
+        {profile.portrait && <PhotoCard media={profile.portrait} title="Portrait" id="profile.portrait" issues={issues}
+          onRemove={() => change('portrait', null)} />}
+        <PhotoPicker id="profile.portrait" label={profile.portrait ? 'Replace portrait' : 'Upload a portrait'} role="portrait" applicationId={applicationId}
+          onAdd={(photo) => change('portrait', photo)} onBusy={onBusy} disabled={busy}
+          error={profile.portrait ? undefined : issues['profile.portrait']} />
+      </fieldset>
+    </div>
   </div>;
 }
 
@@ -95,66 +98,72 @@ function WorkCard({ work, applicationId, index, count, active, toggle, edit, rem
       <span className="field-hint">{hasErrors ? 'Needs attention' : active ? 'Hide details' : 'Edit details'}</span>
     </button></h3>
     {active && <div className="work-body stack" id={'fields-' + work.id}>
-      <Field {...get('title')} label="Title" hint="Use Untitled if the piece has no title." required maxLength={150} />
-      <TextArea {...get('story')} label="About this work" maxLength={1500} required
-        hint="Tell us what a viewer should know about the piece or how you made it." />
-      <InputGroup get={get} fields={[
-        ['medium', 'Medium or materials', { maxLength: 180, required: true }],
-        ['year', 'Year (optional)', { maxLength: 30 }],
-      ]} />
-      <Select {...get('shape')} label="Work type" options={[['flat', 'Flat or two-dimensional'], ['three-dimensional', 'Three-dimensional']]} />
-      <div className="field-grid dimensions">
-        <Field {...get('height')} label="Height" inputMode="decimal" maxLength={20} required />
-        <Field {...get('width')} label="Width" inputMode="decimal" maxLength={20} required />
-        <Field {...get('depth')} label={work.shape === 'three-dimensional' ? 'Depth' : 'Depth (optional)'}
-          inputMode="decimal" maxLength={20} required={work.shape === 'three-dimensional'} />
-        <Select {...get('units')} label="Units" options={[['', 'Choose units'], ['in', 'Inches'], ['cm', 'Centimeters']]} required />
-      </div>
-      <div className="field-grid">
-        <Field {...get('price')} label="Retail price (USD)" inputMode="decimal" maxLength={20} required />
-        <Select {...get('availability')} label="Available for sale" required
-          options={[['', 'Confirm availability'], ['available', 'Available now'], ['sold', 'Sold or unavailable']]} />
-      </div>
-      <Select {...get('seller')} label="Who handles the sale?" required
-        options={[['', 'Choose a seller'], ['artist', 'I do'], ['gallery', 'A gallery represents this work']]} />
-      {work.seller === 'gallery' && <InputGroup get={get} fields={[
-        ['galleryName', 'Representing gallery', { maxLength: 150, required: true }],
-        ['galleryContact', 'Gallery contact for review (optional)', { maxLength: 350 }],
-      ]} />}
-      <section className="listing-terms" aria-labelledby={prefix + 'terms'}>
-        <h4 id={prefix + 'terms'}>Listing terms for this work</h4>
-        <p>ArtSouthwest earns a <strong>{COMMISSION}% commission</strong> if this work sells <strong>while listed</strong>. The same rate applies to sales on the site, through a gallery or directly from you, even if you find the buyer yourself. Gallery fees are separate.</p>
-        <p>For sales on the site, you receive {100 - COMMISSION}% of the artwork price plus tax collected at checkout, less processing fees. You’re responsible for remitting the tax.</p>
-        <p>For a direct or gallery sale, report the final artwork price and pay the {COMMISSION}% commission when you mark the work sold.</p>
-        <p>Removing an unsold work takes <strong>{NOTICE_DAYS} days</strong> from the day ArtSouthwest receives your request. The work stays listed and the {COMMISSION}% commission remains in effect during that time.</p>
-        <p>You’ll review the seller agreement separately before we list your work.</p>
-        <Check id={prefix + 'commissionAckVersion'} label="I’ve read the commission and delisting terms for this work."
-          checked={work.commissionAckVersion === POLICY_VERSION} error={issues[prefix + 'commissionAckVersion']}
-          change={(value) => edit('commissionAckVersion', value ? POLICY_VERSION : '')} required />
-      </section>
-      <fieldset className="media-section">
-        <legend>Work photos</legend>
-        {work.images.map((photo, i) => <PhotoCard key={photo.id} media={photo} id={prefix + 'image.' + i} issues={issues}
-          title={'Photo ' + (i + 1)}
-          onChange={(updated) => edit('images', (images) => images.map((item) => item.id === photo.id ? updated : item))}
-          onRemove={() => edit('images', (images) => images.filter((item) => item.id !== photo.id))} />)}
-        {work.images.length < MAX_WORK_IMAGES && <PhotoPicker id={prefix + 'images'}
-          label={work.images.length ? 'Upload another photo' : 'Upload a photo of this work'} role="work" applicationId={applicationId} onBusy={onBusy}
-          onAdd={(photo) => edit('images', (images) => [...images, photo])} disabled={busy} error={issues[prefix + 'images']} />}
-        <Check id={prefix + 'rights'} label="I can share this work and its photos for review."
-          checked={work.rights} change={(value) => edit('rights', value)} error={issues[prefix + 'rights']} required />
-      </fieldset>
-      <details className="details-block">
-        <summary>Edition, delivery and restrictions</summary>
+      <div className="artist-columns">
         <div className="stack">
+          <Field {...get('title')} label="Title" hint="Use Untitled if the piece has no title." required maxLength={150} />
+          <TextArea {...get('story')} label="About this work" maxLength={1500} required
+            hint="Tell us what a viewer should know about the piece or how you made it." />
           <InputGroup get={get} fields={[
-            ['edition', 'Edition or edition size (optional)', { maxLength: 150 }],
-            ['location', 'Location of this work (optional)', { maxLength: 150 }],
+            ['medium', 'Medium or materials', { maxLength: 180, required: true }],
+            ['year', 'Year (optional)', { maxLength: 30 }],
           ]} />
-          <TextArea {...get('delivery')} label="Framing, installation, pickup or shipping notes (optional)" rows={2} maxLength={500} />
-          <TextArea {...get('restrictions')} label="Image or seller restrictions (optional)" rows={2} maxLength={500} />
+          <Select {...get('shape')} label="Work type" options={[['flat', 'Flat or two-dimensional'], ['three-dimensional', 'Three-dimensional']]} />
+          <div className="field-grid dimensions">
+            <Field {...get('height')} label="Height" inputMode="decimal" maxLength={20} required />
+            <Field {...get('width')} label="Width" inputMode="decimal" maxLength={20} required />
+            <Field {...get('depth')} label={work.shape === 'three-dimensional' ? 'Depth' : 'Depth (optional)'}
+              inputMode="decimal" maxLength={20} required={work.shape === 'three-dimensional'} />
+            <Select {...get('units')} label="Units" options={[['', 'Choose units'], ['in', 'Inches'], ['cm', 'Centimeters']]} required />
+          </div>
+          <div className="field-grid">
+            <Field {...get('price')} label="Retail price (USD)" inputMode="decimal" maxLength={20} required />
+            <Select {...get('availability')} label="Available for sale" required
+              options={[['', 'Confirm availability'], ['available', 'Available now'], ['sold', 'Sold or unavailable']]} />
+          </div>
+          <Select {...get('seller')} label="Who handles the sale?" required
+            options={[['', 'Choose a seller'], ['artist', 'I do'], ['gallery', 'A gallery represents this work']]} />
+          {work.seller === 'gallery' && <InputGroup get={get} fields={[
+            ['galleryName', 'Representing gallery', { maxLength: 150, required: true }],
+            ['galleryContact', 'Gallery contact for review (optional)', { maxLength: 350 }],
+          ]} />}
+          <details className="details-block">
+            <summary>Edition, delivery and restrictions</summary>
+            <div className="stack">
+              <InputGroup get={get} fields={[
+                ['edition', 'Edition or edition size (optional)', { maxLength: 150 }],
+                ['location', 'Location of this work (optional)', { maxLength: 150 }],
+              ]} />
+              <TextArea {...get('delivery')} label="Framing, installation, pickup or shipping notes (optional)" rows={2} maxLength={500} />
+              <TextArea {...get('restrictions')} label="Image or seller restrictions (optional)" rows={2} maxLength={500} />
+            </div>
+          </details>
         </div>
-      </details>
+        <div className="stack">
+          <section className="listing-terms" aria-labelledby={prefix + 'terms'}>
+            <h4 id={prefix + 'terms'}>Listing terms for this work</h4>
+            <p>ArtSouthwest earns a <strong>{COMMISSION}% commission</strong> if this work sells <strong>while listed</strong>. The same rate applies to sales on the site, through a gallery or directly from you, even if you find the buyer yourself. Gallery fees are separate.</p>
+            <p>For sales on the site, you receive {100 - COMMISSION}% of the artwork price plus tax collected at checkout, less processing fees. You’re responsible for remitting the tax.</p>
+            <p>For a direct or gallery sale, report the final artwork price and pay the {COMMISSION}% commission when you mark the work sold.</p>
+            <p>Removing an unsold work takes <strong>{NOTICE_DAYS} days</strong> from the day ArtSouthwest receives your request. The work stays listed and the {COMMISSION}% commission remains in effect during that time.</p>
+            <p>You’ll review the seller agreement separately before we list your work.</p>
+            <Check id={prefix + 'commissionAckVersion'} label="I’ve read the commission and delisting terms for this work."
+              checked={work.commissionAckVersion === POLICY_VERSION} error={issues[prefix + 'commissionAckVersion']}
+              change={(value) => edit('commissionAckVersion', value ? POLICY_VERSION : '')} required />
+          </section>
+          <fieldset className="media-section">
+            <legend>Work photos</legend>
+            {work.images.map((photo, i) => <PhotoCard key={photo.id} media={photo} id={prefix + 'image.' + i} issues={issues}
+              title={'Photo ' + (i + 1)}
+              onChange={(updated) => edit('images', (images) => images.map((item) => item.id === photo.id ? updated : item))}
+              onRemove={() => edit('images', (images) => images.filter((item) => item.id !== photo.id))} />)}
+            {work.images.length < MAX_WORK_IMAGES && <PhotoPicker id={prefix + 'images'}
+              label={work.images.length ? 'Upload another photo' : 'Upload a photo of this work'} role="work" applicationId={applicationId} onBusy={onBusy}
+              onAdd={(photo) => edit('images', (images) => [...images, photo])} disabled={busy} error={issues[prefix + 'images']} />}
+            <Check id={prefix + 'rights'} label="I can share this work and its photos for review."
+              checked={work.rights} change={(value) => edit('rights', value)} error={issues[prefix + 'rights']} required />
+          </fieldset>
+        </div>
+      </div>
       <div className="work-controls">
         {index > 0 && <button className="button secondary" type="button" disabled={busy} onClick={() => move(-1)}>Move up</button>}
         {index < count - 1 && <button className="button secondary" type="button" disabled={busy} onClick={() => move(1)}>Move down</button>}
@@ -166,18 +175,25 @@ function WorkCard({ work, applicationId, index, count, active, toggle, edit, rem
 
 function ReviewSummary({ draft, issues, change, navigate }) {
   const permissions = draft.permissions;
-  return <div className="stack">
-    <p className="intro small">Check your profile and artwork details. Tell us if a gallery represents any of the work or needs to approve its inclusion.</p>
-    <div className="review-block">
-      <h3>Artist profile</h3>
-      <p><strong>{draft.profile.name}</strong><br />{draft.profile.city}, {draft.profile.region}</p>
-      <p className="field-hint">Private contact: {draft.profile.email} · {draft.profile.phone}</p>
-      <button className="button secondary" type="button" onClick={() => navigate('profile')}>Edit artist profile</button>
-    </div>
-    <div className="review-block">
-      <h3>Works you’re submitting</h3>
-      <ul>{draft.works.map((work) => <li key={work.id}>{work.title || 'Untitled work'} · {work.medium} · ${work.price} USD</li>)}</ul>
-      <button className="button secondary" type="button" onClick={() => navigate('works')}>Edit artwork</button>
+  return <div className="artist-columns">
+    <div className="stack">
+      <p className="intro small">Check your contact details, artwork prices and gallery representation before submitting.</p>
+      <div className="review-block">
+        <h3>Artist profile</h3>
+        <p><strong>{draft.profile.name}</strong><br />{draft.profile.city}, {draft.profile.region}</p>
+        <p className="field-hint">Private contact: {draft.profile.email} · {draft.profile.phone}</p>
+        <button className="button secondary" type="button" onClick={() => navigate('profile')}>Edit artist profile</button>
+      </div>
+      <div className="review-block">
+        <h3>Works you’re submitting</h3>
+        <ul className="work-summary">{draft.works.map(work => <li key={work.id}>
+          {work.images[0] && <img src={'/api/application/assets/' + work.images[0].id} alt="" width="60" height="60" />}
+          <div>{work.title || 'Untitled work'} · ${work.price} USD
+            <span className="field-hint">{work.medium} · {work.seller === 'gallery' ? work.galleryName : 'Sold by you'}</span>
+          </div>
+        </li>)}</ul>
+        <button className="button secondary" type="button" onClick={() => navigate('works')}>Edit artwork</button>
+      </div>
     </div>
     <fieldset className="stack compact">
       <legend>Permissions</legend>
@@ -312,7 +328,7 @@ function EditApplication({ application, onSubmitted }) {
 
   return <section className="shell panel intake-layout">
     <h1 className="intake-title">Artist submission</h1>
-    <aside className="steps-sidebar">
+    <aside className="steps-bar">
       <nav aria-label="Submission steps"><ol className="steps">
         {steps.map(([key, label], index) => <li key={key}>
           <button type="button" className="button secondary" aria-current={key === draft.step ? 'step' : undefined}
@@ -320,12 +336,14 @@ function EditApplication({ application, onSubmitted }) {
             onClick={() => navigate(key)}>{label}</button>
         </li>)}
       </ol></nav>
-      <p className="save-note" role="status">{saveState.label}</p>
-      <button type="button" className="button secondary left" disabled={busy || uploads > 0} onClick={exit}>Save and exit</button>
-      <button type="button" className="button secondary left"
-        disabled={busy || uploads > 0} onClick={manage}>Manage submission</button>
-      {application.artistPilot && <button type="button" className="button secondary left" disabled={busy || uploads > 0}
-        onClick={signOut}>Sign out</button>}
+      <div className="actions">
+        <span className="save-note" role="status">{saveState.label}</span>
+        <button type="button" className="button secondary left" disabled={busy || uploads > 0} onClick={exit}>Save and exit</button>
+        <button type="button" className="button secondary left"
+          disabled={busy || uploads > 0} onClick={manage}>Manage submission</button>
+        {application.artistPilot && <button type="button" className="button secondary left" disabled={busy || uploads > 0}
+          onClick={signOut}>Sign out</button>}
+      </div>
     </aside>
     <div className="form-column" onBlur={() => flush().catch(() => {})}>
       {application.reviewNote && <p className="notice"><strong>Note from our editors</strong><br />{application.reviewNote}</p>}
@@ -346,8 +364,13 @@ function EditApplication({ application, onSubmitted }) {
           {draft.step === 'profile' && <Profile profile={draft.profile} applicationId={application.id} account={application.artistPilot}
             change={changeProfile} issues={issues} onBusy={onBusy} busy={uploads > 0} />}
           {draft.step === 'works' && <div className="stack">
-            <p className="intro small">Share three to five works available for sale, with a brief description of each.</p>
-            <p className="field-hint">{draft.works.length} of {MAX_WORKS} work entries · {MIN_WORKS} required</p>
+            <div className="artist-columns">
+              <div>
+                <p>Share three to five works available for sale, with a brief description of each.</p>
+                <p className="field-hint">{draft.works.length} of {MAX_WORKS} work entries · {MIN_WORKS} required</p>
+              </div>
+              {!draft.works.length && <p className="field-hint">For each piece, have a photo and photographer credit ready, along with the medium, dimensions and retail price. You can save your progress and return later.</p>}
+            </div>
             {draft.works.map((work, index) =>
               <WorkCard key={work.id} work={work} applicationId={application.id} index={index} count={draft.works.length} active={openWork === work.id}
                 toggle={() => setOpenWork(openWork === work.id ? null : work.id)}
@@ -498,51 +521,16 @@ function SubmissionStatus({ application, update }) {
   const receipt = application.draft.permissions.publicUse ? SUBMISSION_RECEIPT :
     'Thank you for sharing your work. We need your permission before we can publish it.';
   const approved = submitted && application.seller?.acceptedAt;
-  return <Panel title={approved ? 'Your work is approved' : title}
-    intro={approved ? 'Finish seller setup to publish your approved work in the test catalog.' : submitted ? receipt : undefined}>
-    <dl className="summary-list">
-      {artistName && <><dt>Artist</dt><dd>{artistName}</dd></>}
-      <dt>Reference</dt><dd>{application.reference}</dd>
-      <dt>Status</dt><dd>{pilot ? sellerStatus(application) : submitted ? 'Submitted' : statuses[application.status]}</dd>
-    </dl>
-    {pilot && !withdrawn && <SellerDashboard application={application} update={update} busy={busy} setBusy={setBusy} />}
-    {!pilot && application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">
-      <a className="button secondary left" href={application.catalogUrl}>Open my public gallery</a>
-      {application.publishedWorks.length>0 && <ul>
-        {application.publishedWorks.map(work=><li key={work.id}><a className="quiet-link" href={work.catalogUrl}>{work.title}</a></li>)}
-      </ul>}
-      {application.publishedWorks.length > 0 &&
-        <p>To request delisting, choose “Request a correction” and include the title of the work. If it sold, choose “Report a sold work” instead.</p>}
-      {application.payoutSetupUrl && <a className="button secondary left" href={application.payoutSetupUrl}>Set up Stripe sandbox payouts</a>}
-      {application.emailVerified===false && application.canEmailLink &&
-        <p>Verify your submission email before connecting a payout account.</p>}
-    </section>}
+  const updates = <div className="stack artist-updates">
     {application.reviewNote && application.status === 'changes_requested' &&
       <p className="notice"><strong>Note from our editors</strong><br />{application.reviewNote}</p>}
-    {!withdrawn && <div className="actions">
+    {(application.status === 'published' || editable(application.status)) && <div className="actions">
       {application.status === 'published' && <button type="button" className="button secondary"
         disabled={busy} onClick={revise}>Update my profile or artwork</button>}
       {editable(application.status) && <a className="button" href={route('/apply')}>Continue editing</a>}
     </div>}
-    {!withdrawn && !pilot && <section className="stack compact review-block" aria-labelledby="return-to-submission">
-      <h2 id="return-to-submission">Return to this submission</h2>
-      <p>On this browser, choose <a className="quiet-link" href={route('/apply?manage=1')}>Manage my submission</a> from the artist invitation while you’re signed in. To return on another device or after signing out, save a private link.</p>
-      <div className="actions">
-        {!savedLink && <button type="button" className="button secondary" disabled={busy} onClick={createSavedLink}>Save a private link</button>}
-        {application.canEmailLink && <button type="button" className="button secondary" disabled={busy} onClick={emailLink}>
-          {application.emailVerified ? 'Email me a private link' : 'Email me a verification link'}
-        </button>}
-      </div>
-      {savedLink && <>
-        <Field id="saved-submission-link" label="Private submission link" type="text" value={savedLink}
-          readOnly onFocus={event => event.target.select()} />
-        <button type="button" className="button secondary left" onClick={copySavedLink}>Copy private link</button>
-        <p className="field-hint">Keep this link private. It works once within six months. You can save a new one after you open it.</p>
-      </>}
-      <div role="status">{linkFeedback}</div>
-    </section>}
     {feedback && <p role="status" className="notice">{feedback}</p>}
-    {!withdrawn && actions.length > 0 && <section className="stack compact review-block" aria-labelledby="submission-updates">
+    {actions.length > 0 && <section className="stack compact review-block" aria-labelledby="submission-updates">
       <h2 id="submission-updates">Updates to your submission</h2>
       <ul className="submission-actions">
         {actions.map(item => <li key={item.kind}>
@@ -566,6 +554,54 @@ function SubmissionStatus({ application, update }) {
       </ul>
     </section>}
     <ErrorBox error={error} />
+  </div>;
+  return <Panel narrow={false} title={approved ? 'Your work is approved' : title}
+    intro={approved ? 'Finish seller setup to publish your approved work in the test catalog.' : submitted ? receipt : undefined}>
+    <dl className="summary-list submission-summary">
+      {artistName && <><dt>Artist</dt><dd>{artistName}</dd></>}
+      <dt>Reference</dt><dd>{application.reference}</dd>
+      <dt>Status</dt><dd>{pilot ? sellerStatus(application) : submitted ? 'Submitted' : statuses[application.status]}</dd>
+    </dl>
+    {!withdrawn && (pilot ?
+      <SellerDashboard application={application} update={update} busy={busy} setBusy={setBusy} updates={updates} /> :
+      <div className="artist-columns">
+        <div className="stack">
+          {application.catalogUrl && <section className="stack review-block" aria-label="Published gallery">
+            <a className="button secondary left" href={application.catalogUrl}>Open my public gallery</a>
+            {application.publishedWorks.length>0 && <ul>
+              {application.publishedWorks.map(work=><li key={work.id}><a className="quiet-link" href={work.catalogUrl}>{work.title}</a></li>)}
+            </ul>}
+            {application.publishedWorks.length > 0 &&
+              <p>To request delisting, choose “Request a correction” and include the title of the work. If it sold, choose “Report a sold work” instead.</p>}
+            {application.payoutSetupUrl && <a className="button secondary left" href={application.payoutSetupUrl}>Set up Stripe sandbox payouts</a>}
+            {application.emailVerified===false && application.canEmailLink &&
+              <p>Verify your submission email before connecting a payout account.</p>}
+          </section>}
+          <section className="stack compact review-block" aria-labelledby="return-to-submission">
+            <h2 id="return-to-submission">Return to this submission</h2>
+            <p>On this browser, choose <a className="quiet-link" href={route('/apply?manage=1')}>Manage my submission</a> from the artist invitation while you’re signed in. To return on another device or after signing out, save a private link.</p>
+            <div className="actions">
+              {!savedLink && <button type="button" className="button secondary" disabled={busy} onClick={createSavedLink}>Save a private link</button>}
+              {application.canEmailLink && <button type="button" className="button secondary" disabled={busy} onClick={emailLink}>
+                {application.emailVerified ? 'Email me a private link' : 'Email me a verification link'}
+              </button>}
+            </div>
+            {savedLink && <>
+              <Field id="saved-submission-link" label="Private submission link" type="text" value={savedLink}
+                readOnly onFocus={event => event.target.select()} />
+              <button type="button" className="button secondary left" onClick={copySavedLink}>Copy private link</button>
+              <p className="field-hint">Keep this link private. It works once within six months. You can save a new one after you open it.</p>
+            </>}
+            <div role="status">{linkFeedback}</div>
+          </section>
+        </div>
+        {updates}
+      </div>
+    )}
+    {withdrawn && <>
+      {feedback && <p role="status" className="notice">{feedback}</p>}
+      <ErrorBox error={error} />
+    </>}
     <div className="actions next-actions">{pilot && <span className="field-hint">Signed in as {application.email}</span>}
       <button type="button" className="button secondary" disabled={busy} onClick={logout}>Sign out</button></div>
   </Panel>;

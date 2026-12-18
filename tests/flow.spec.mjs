@@ -9,6 +9,20 @@ const exampleImage = (width) => sharp({ create: {
   width, height: 720, channels: 3, background: '#bf8572',
 } }).jpeg().toBuffer();
 
+async function checkArtistColumns(page, left, right) {
+  const original = page.viewportSize();
+  for (const width of [1920, 1024, 768, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    const shell = await page.locator('main > .shell').boundingBox();
+    expect(shell.width).toBe(Math.min(width, 1600));
+    const [a, b] = await Promise.all([left.boundingBox(), right.boundingBox()]);
+    if (width >= 1024) expect(a.x + a.width).toBeLessThan(b.x);
+    else expect(a.y + a.height).toBeLessThan(b.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize(original);
+}
+
 async function latestLink(email) {
   const dir = join(process.env.ASW_BROWSER_DATA, 'dev-mail');
   let link;
@@ -125,6 +139,7 @@ test('the seller dashboard shows each approval once and handles a sale during th
   await expect(page.getByRole('group', { name: 'Approved works' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your artwork' })).toHaveCount(0);
   await expect(page.locator('.seller-item')).toHaveCount(3);
+  await checkArtistColumns(page, page.locator('#agreement-heading'), page.getByRole('group', { name: 'Approved works' }));
   await expect(page.getByText(/Any gallery fees are separate/)).toBeVisible();
   const accept = page.getByRole('button', { name: 'Accept seller agreement' });
   await accept.click();
@@ -133,6 +148,7 @@ test('the seller dashboard shows each approval once and handles a sale during th
   await accept.click();
   const button = name => page.getByRole('button', { name });
   await expect(button('Delist / Sold · Blue Mesa')).toBeVisible();
+  await checkArtistColumns(page, page.locator('#works-heading'), page.locator('#sales-heading'));
   expect(inputs[0]).toMatchObject({ action: 'agree', version: SELLER_VERSION, works: works.map(w => w.id) });
   await expect(button('Report a sold work')).toHaveCount(0);
   await expect(button('Withdraw my submission')).toHaveCount(0);
@@ -256,6 +272,7 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await expect(page.getByRole('heading', { name: 'Artist profile', exact: true })).toBeVisible();
     await page.getByLabel('Email address').fill('artist@example');
 
+    await checkArtistColumns(page, page.getByLabel('Email address'), page.getByLabel('Short artist bio'));
     await page.getByLabel('Artist name').fill('Mobile Test Artist');
     await page.getByLabel('Phone number').fill('(505) 555-0112');
     await page.getByLabel('City or town').fill('Taos');
@@ -383,6 +400,8 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await resumed.getByLabel('I have permission to submit these artworks and their photos.').check();
     await expect(resumed.getByText(/commission on completed artwork sales/)).toHaveCount(0);
     await expect(resumed.locator('a[href="/privacy"]')).toHaveCount(0);
+    await checkArtistColumns(resumed, resumed.getByRole('button', { name: 'Edit artwork' }),
+      resumed.getByRole('group', { name: 'Permissions' }));
     const submit = resumed.getByRole('button', { name: 'Submit my work' });
     await submit.click();
     await expect(resumed.getByText('The artist’s permission is required to publish the profile and artwork.')).toBeVisible();

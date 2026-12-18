@@ -91,33 +91,37 @@ function SellerAgreement({ application, send, busy }) {
     </div>
   </details>;
   if (!works.length) return null;
-  return <section aria-labelledby="agreement-heading" className="review-block stack">
-    <div><h2 id="agreement-heading">Seller agreement</h2>
-      <p className="field-hint">{approval.needsRenewal ? 'We’ve updated the commission, tax and processing fee terms. Review them for each work.' : 'Test version · Review each work before we list it.'}</p></div>
-    <div className="stack compact">{AGREEMENT.map(term => <p key={term}>{term}</p>)}</div>
-    <fieldset disabled={busy}>
-      <legend>Approved works</legend>
-      {works.map(work => {
-        const listed = application.publishedWorks.find(w => w.id === work.id);
-        return <div key={work.id} className="seller-item">
-          {image(work)}
-          <div>
-            <strong>{work.title}</strong> · {dollars(cents(work.price))}
-            <p className="field-hint">{work.seller === 'artist' ? 'Sold by you' : 'Sold through ' + work.galleryName}</p>
-            <Check form="accept-terms" id={'agree-' + work.id} label={'I accept the seller agreement for ' + work.title + '.'}
-              checked={checked.includes(work.id)} required
-              change={on => setChecked(old => on ? [...old, work.id] : old.filter(id => id !== work.id))} />
-          </div>
-          {listed && <ListingActions work={listed} seller={approval} send={send} busy={busy} />}
-        </div>;
-      })}
-    </fieldset>
-    <form id="accept-terms" onSubmit={event => {
-      event.preventDefault();
-      send('agree', { version: SELLER_VERSION, works: works.filter(work => checked.includes(work.id)).map(work => work.id) });
-    }}>
-      <button className="button" disabled={busy}>Accept seller agreement</button>
-    </form>
+  return <section aria-labelledby="agreement-heading" className="artist-columns">
+    <div className="review-block stack">
+      <div><h2 id="agreement-heading">Seller agreement</h2>
+        <p className="field-hint">{approval.needsRenewal ? 'We’ve updated the commission, tax and processing fee terms. Review them for each work.' : 'Test version · Review each work before we list it.'}</p></div>
+      <div className="stack compact">{AGREEMENT.map(term => <p key={term}>{term}</p>)}</div>
+    </div>
+    <div className="review-block stack">
+      <fieldset disabled={busy}>
+        <legend>Approved works</legend>
+        {works.map(work => {
+          const listed = application.publishedWorks.find(w => w.id === work.id);
+          return <div key={work.id} className="seller-item">
+            {image(work)}
+            <div>
+              <strong>{work.title}</strong> · {dollars(cents(work.price))}
+              <p className="field-hint">{work.seller === 'artist' ? 'Sold by you' : 'Sold through ' + work.galleryName}</p>
+              <Check form="accept-terms" id={'agree-' + work.id} label={'I accept the seller agreement for ' + work.title + '.'}
+                checked={checked.includes(work.id)} required
+                change={on => setChecked(old => on ? [...old, work.id] : old.filter(id => id !== work.id))} />
+            </div>
+            {listed && <ListingActions work={listed} seller={approval} send={send} busy={busy} />}
+          </div>;
+        })}
+      </fieldset>
+      <form id="accept-terms" onSubmit={event => {
+        event.preventDefault();
+        send('agree', { version: SELLER_VERSION, works: works.filter(work => checked.includes(work.id)).map(work => work.id) });
+      }}>
+        <button className="button" disabled={busy}>Accept seller agreement</button>
+      </form>
+    </div>
   </section>;
 }
 
@@ -254,7 +258,7 @@ function Sales({ seller, stripe, busy, send }) {
   </section>;
 }
 
-export function SellerDashboard({ application, update, busy, setBusy }) {
+export function SellerDashboard({ application, update, busy, setBusy, updates }) {
   const { seller, status } = application;
   const reviewing = seller.acceptedAt && !seller.agreedAt;
   const [error, setError] = useState(null);
@@ -306,6 +310,15 @@ export function SellerDashboard({ application, update, busy, setBusy }) {
     const timer = setTimeout(() => { checks.current++; send('status'); }, 8000);
     return () => clearTimeout(timer);
   }, [stripe, busy, error, status]);
+  const sales = (seller.agreedAt || seller.orders.length > 0 || seller.directSales.length > 0) &&
+    <Sales seller={seller} stripe={stripe} busy={busy} send={send} />;
+  const agreement = seller.acceptedAt && <SellerAgreement application={application} send={send} busy={busy} />;
+  const setup = seller.agreedAt && status === 'submitted';
+  const inventory = <div className="stack">
+    <Inventory application={application} send={send} busy={busy} />
+    {agreement}
+    {sales && !setup && updates}
+  </div>;
   return <div className="seller-dashboard stack">
     <div className="seller-heading">
       <p className="seller-label">Artist dashboard · Sandbox</p>
@@ -313,9 +326,20 @@ export function SellerDashboard({ application, update, busy, setBusy }) {
     </div>
     <div role="status" aria-live="polite">{message}</div>
     {error && <ErrorBox error={error} />}
-    {seller.acceptedAt && <SellerAgreement application={application} send={send} busy={busy} />}
-    {seller.agreedAt && status === 'submitted' && <PayoutSetup stripe={stripe} busy={busy} send={send} />}
-    {!reviewing && <Inventory application={application} send={send} busy={busy} />}
-    {(seller.agreedAt || seller.orders.length > 0 || seller.directSales.length > 0) && <Sales seller={seller} stripe={stripe} busy={busy} send={send} />}
+    {reviewing && agreement}
+    {setup ? <>
+      <div className="artist-columns">
+        <div className="stack">
+          <PayoutSetup stripe={stripe} busy={busy} send={send} />
+          {sales}
+        </div>
+        {inventory}
+      </div>
+      {updates}
+    </> : reviewing && !sales ? updates :
+      <div className="artist-columns">
+        {reviewing ? updates : inventory}
+        {sales || updates}
+      </div>}
   </div>;
 }

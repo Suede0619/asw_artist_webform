@@ -64,18 +64,18 @@ function RequestLink() {
     }
   }
   if (document.body.hasAttribute('data-email-unavailable')) {
-    return <Panel title="Return to your submission" intro="Open the form in the browser you used to start your submission, or use the private link you saved.">
+    return <Panel illustrated title="Return to your submission" intro="Open the form in the browser you used to start your submission, or use the private link you saved.">
       <a className="button" href={route('/apply?manage=1')}>Manage my submission</a>
     </Panel>;
   }
   if (phase === 'sent') {
-    return <Panel title="Check your email"
+    return <Panel illustrated title="Check your email"
       intro="If you’ve verified this address for a submission, we’ll send a private link.">
       <p>The link works once and expires in 24 hours. Check your spam folder if it hasn’t arrived.</p>
       <button className="button secondary" type="button" onClick={() => setPhase('idle')}>Use a different address</button>
     </Panel>;
   }
-  return <Panel title="Request a new link" intro="Enter the email address you verified for your submission.">
+  return <Panel illustrated title="Request a new link" intro="Enter the email address you verified for your submission.">
     <form className="stack" onSubmit={send}>
       <Field id="resume-email" label="Email address" type="email" autoComplete="email" required maxLength={254}
         disabled={sending} value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -105,7 +105,7 @@ export function Resume() {
     }
   }
   if (!token) return <RequestLink />;
-  return <Panel title="Your ArtSouthwest submission" intro="Open your submission on this device to continue.">
+  return <Panel illustrated title="Your ArtSouthwest submission" intro="Open your submission on this device to continue.">
     <ErrorBox error={error} />
     {/^[\w-]{43}$/.test(token) && error?.status !== 410 &&
       <button className="button" onClick={redeem} disabled={busy}>{busy ? 'Opening…' : 'Open my submission'}</button>}
@@ -134,11 +134,11 @@ export function Callback() {
       setError(failure);
     }
   }
-  if (phase === 'sent') return <Panel title="We received your request"
+  if (phase === 'sent') return <Panel illustrated title="We received your request"
     intro="Thank you. We’ll call you at the number you shared.">
     <a className="button secondary" href={route('/')}>Back to the invitation</a>
   </Panel>;
-  return <Panel title="Talk with us" intro="If you’d like to discuss the invitation, leave your number and we’ll call you.">
+  return <Panel illustrated title="Talk with us" intro="If you’d like to discuss the invitation, leave your number and we’ll call you.">
     <form className="stack" onSubmit={send}>
       <Field id="callback-name" label="Name" autoComplete="name" required maxLength={120} {...value('name')} />
       <Field id="callback-phone" label="Phone number" autoComplete="tel" type="tel" required maxLength={32}
@@ -157,15 +157,19 @@ export function Callback() {
 }
 
 export function Privacy() {
-  return <Panel title="Privacy">
-    <div className="prose">
-      <h2>How we use your information</h2>
-      <p>We use your contact details to return a call, send private submission links and follow up on work you share. We keep private contact details, draft text, permission records and original uploads in the submission system. Only cleared profile and work details and approved image copies appear in the catalog.</p>
-      <p>We count invitation visits and submissions to understand whether the form works. We do not use your call or submission to subscribe you to marketing email.</p>
-      <h2>What you can change</h2>
-      <p>Use a private submission link to return, report that a work sold, request a correction or withdraw. To ask about your information or request deletion, reply to a submission email or request a call.</p>
-      <p>We review inactive drafts and withdrawn submissions for removal. Private backups rotate separately. We keep application and permission records while a feature remains under review or published.</p>
-      <a className="button secondary" href="/callback">Request a call</a>
+  return <Panel narrow={false} title="Privacy">
+    <div className="artist-columns prose">
+      <div>
+        <h2>How we use your information</h2>
+        <p>We use your contact details to return a call, send private submission links and follow up on work you share. We keep private contact details, draft text, permission records and original uploads in the submission system. Only cleared profile and work details and approved image copies appear in the catalog.</p>
+        <p>We count invitation visits and submissions to understand whether the form works. We do not use your call or submission to subscribe you to marketing email.</p>
+      </div>
+      <div>
+        <h2>What you can change</h2>
+        <p>Use a private submission link to return, report that a work sold, request a correction or withdraw. To ask about your information or request deletion, reply to a submission email or request a call.</p>
+        <p>We review inactive drafts and withdrawn submissions for removal. Private backups rotate separately. We keep application and permission records while a feature remains under review or published.</p>
+        <a className="button secondary" href="/callback">Request a call</a>
+      </div>
     </div>
   </Panel>;
 }

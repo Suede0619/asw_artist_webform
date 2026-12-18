@@ -15,6 +15,7 @@ import { installEditorial } from './editorial-routes.mjs';
 import { installPilotPreview } from './pilot-preview.mjs';
 import { createIntake, editable } from './intake.mjs';
 import { installVisit } from './visit-routes.mjs';
+import { patronOverview } from './patron-overview.mjs';
 import { itineraryRequest, planItinerary } from './itinerary.mjs';
 import { createOutbox, retryMail } from './mail.mjs';
 import { assetDirectory, mediaPath, prepareImage, MAX_ASSETS_PER_APPLICATION, writeAsset } from './media.mjs';
@@ -350,7 +351,11 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     res.clearCookie(REVIEWER_COOKIE, cookieOptions('/api/review')).sendStatus(204);
   });
 
-  api.get('/review', reviewer, async (_req, res) => res.json({ ...await intake.overview(), editorialEnabled:Boolean(config.editorial) }));
+  const patronsEnabled=Boolean(config.mobileVisit && config.reviewerPassword);
+  api.get('/review', reviewer, async (_req, res) => res.json({
+    ...await intake.overview(), editorialEnabled:Boolean(config.editorial), patronsEnabled,
+  }));
+  if (patronsEnabled) api.get('/review/patrons', reviewer, async (_req,res)=>res.json(await patronOverview(db,config)));
   api.get('/review/applications/:id', reviewer, async (req, res) => res.json(await intake.detail(uuid.parse(req.params.id))));
   api.post('/review/applications/:id', reviewer, async (req, res) => {
     const id = uuid.parse(req.params.id);

@@ -204,33 +204,40 @@ export function createNewsletter(editorial, settings, getPublications, fetcher=f
     return { sent:info.emails_sent, bounces:(info.bounces?.hard_bounces||0)+(info.bounces?.soft_bounces||0),
       opens:info.opens?.unique_opens, clicks:info.clicks?.unique_subscriber_clicks, unsubscribes:info.unsubscribed };
   }
+  async function withLease(now,name,operation,successCompletes=true) {
+    const stamp=now.valueOf();
+    const token=randomUUID();
+    const lock=await db.prepare(`INSERT INTO editorial_jobs(name,token,lease_until) VALUES(?,?,?)
+      ON CONFLICT(name) DO UPDATE SET token=excluded.token,lease_until=excluded.lease_until
+      WHERE editorial_jobs.lease_until<? AND editorial_jobs.completed_at IS NULL`).run(name,token,stamp+300000,stamp);
+    if (!lock.changes) return;
+    try {
+      const result=await operation();
+      await db.prepare('UPDATE editorial_jobs SET completed_at=?,result=? WHERE name=? AND token=?')
+        .run(successCompletes?Date.now():null,JSON.stringify(result||{}),name,token);
+      return result;
+    } catch {
+      await db.prepare('UPDATE editorial_jobs SET result=? WHERE name=? AND token=?')
+        .run('{"error":"Job needs attention and will retry."}',name,token);
+    }
+  }
+  async function calendarJobs(now=new Date()) {
+    const local=denverTime(now);
+    const date=local.slice(0,10);
+    const slot=local.slice(11)>='05:00'?date:offsetDate(date,-1);
+    return withLease(now,'calendar:'+slot,()=>discoverCalendar(editorial,settings,now,fetcher));
+  }
   async function jobs(now=new Date()) {
     const local=denverTime(now);
     const date=local.slice(0,10);
     const time=local.slice(11);
-    async function withLease(name,operation,successCompletes=true) {
-      const stamp=now.valueOf();
-      const token=randomUUID();
-      const lock=await db.prepare(`INSERT INTO editorial_jobs(name,token,lease_until) VALUES(?,?,?)
-        ON CONFLICT(name) DO UPDATE SET token=excluded.token,lease_until=excluded.lease_until
-        WHERE editorial_jobs.lease_until<? AND editorial_jobs.completed_at IS NULL`).run(name,token,stamp+300000,stamp);
-      if (!lock.changes) return;
-      try {
-        const result=await operation();
-        await db.prepare('UPDATE editorial_jobs SET completed_at=?,result=? WHERE name=? AND token=?')
-          .run(successCompletes?Date.now():null,JSON.stringify(result||{}),name,token);
-      } catch {
-        await db.prepare('UPDATE editorial_jobs SET result=? WHERE name=? AND token=?')
-          .run('{"error":"Job needs attention and will retry."}',name,token);
-      }
-    }
     await db.prepare(`UPDATE editorial_issues SET state='expired' WHERE issue_date<? AND state IN ('draft','approved')
       AND NOT EXISTS (SELECT 1 FROM editorial_deliveries d WHERE d.issue_date=editorial_issues.issue_date)`).run(date);
     if (settings.mailchimp.key) {
       const unsettled=await db.prepare(`SELECT i.* FROM editorial_issues i JOIN editorial_deliveries d ON d.issue_date=i.issue_date
         WHERE i.issue_date<? AND i.state='approved' ORDER BY i.issue_date LIMIT 10`).all(date);
       const remote=mailchimpClient(settings.mailchimp,fetcher);
-      for (const row of unsettled) await withLease('delivery:'+row.issue_date,()=>reconcile(row,remote,date),false);
+      for (const row of unsettled) await withLease(now,'delivery:'+row.issue_date,()=>reconcile(row,remote,date),false);
     }
     await db.prepare(`UPDATE editorial_slots SET state='refund_review' WHERE state='paid' AND issue_date<?
       AND NOT EXISTS (
@@ -238,10 +245,9 @@ export function createNewsletter(editorial, settings, getPublications, fetcher=f
         WHERE i.issue_date=editorial_slots.issue_date AND (i.state='sent' OR (i.state='approved' AND d.issue_date IS NOT NULL))
       )`).run(date);
     await db.prepare("UPDATE editorial_slots SET state='released' WHERE state='reserved' AND checkout_id IS NULL AND expires_at<?").run(now.valueOf());
-    if (time>='05:00') await withLease('calendar:'+date, () => discoverCalendar(editorial,settings,now,fetcher));
     if (isIssueDate(date) && time>='07:00') {
-      await withLease('roundup:'+date,()=>prepare(date,now));
-      if (time>='09:00' && settings.mailchimp.send) await withLease('send:'+date,async () => {
+      await withLease(now,'roundup:'+date,()=>prepare(date,now));
+      if (time>='09:00' && settings.mailchimp.send) await withLease(now,'send:'+date,async () => {
         try { await send(date,now); }
         catch {
           await db.prepare('UPDATE editorial_issues SET last_error=? WHERE issue_date=?')
@@ -253,5 +259,5 @@ export function createNewsletter(editorial, settings, getPublications, fetcher=f
   }
   const list = () => db.prepare(`SELECT i.issue_date,i.state,i.digest,i.updated_at,i.last_error,d.started_at AS dispatch_started_at
     FROM editorial_issues i LEFT JOIN editorial_deliveries d ON d.issue_date=i.issue_date ORDER BY i.issue_date DESC LIMIT 30`).all();
-  return { prepare,approve,get,list,report,jobs,preview:row=>renderIssue(row.contents,settings) };
+  return { prepare,approve,get,list,report,jobs,calendarJobs,preview:row=>renderIssue(row.contents,settings) };
 }

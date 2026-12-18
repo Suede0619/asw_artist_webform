@@ -27,13 +27,14 @@ export function Layout({ children }) {
   </>;
 }
 
-export function Panel({ title, intro, children, narrow = true }) {
-  return <section className="shell panel">
+export function Panel({ title, intro, children, narrow = true, illustrated = false }) {
+  return <section className={illustrated ? 'shell panel studio-panel' : 'shell panel'}>
     <div className={narrow ? 'panel-content narrow' : 'panel-content'}>
       <h1 tabIndex="-1">{title}</h1>
       {intro && <p className="intro">{intro}</p>}
       {children}
     </div>
+    {illustrated && <img src="/adobe-door.jpg" width="1536" height="1024" alt="" />}
   </section>;
 }
 

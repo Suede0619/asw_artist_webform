@@ -1,3 +1,4 @@
+import { PatronDesk } from './PatronDesk.jsx';
 import { sellerStatus } from './SellerDashboard.jsx';
 import { EditorialDesk } from './EditorialDesk.jsx';
 import React, { useEffect, useState } from 'react';
@@ -24,7 +25,7 @@ function Login({ onLogin }) {
       setBusy(false);
     }
   }
-  return <Panel title="Staff review" intro="Sign in to review artist submissions and return call requests.">
+  return <Panel title="Staff review" illustrated intro="Sign in to review artists, calendar submissions and patron activity.">
     <form onSubmit={signIn} className="stack">
       <Field id="review-password" label="Review desk password" type="password" required autoComplete="current-password"
         value={password} onChange={(event) => setPassword(event.target.value)} />
@@ -236,13 +237,23 @@ export function ReviewDesk() {
   const [dashboard, setDashboard] = useState(null);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState(null);
-  const [section, setSection] = useState('submissions');
+  const [section,setSection] = useState(() => {
+    const key=new URLSearchParams(location.search).get('section');
+    return !linkedApplication && ['mail','callbacks','editorial','patrons'].includes(key) ? key : 'submissions';
+  });
+  const [revision,setRevision] = useState(0);
+  const [status,setStatus] = useState('');
+  function navigate(key) {
+    setSection(key);setApplication(null);setError(null);
+    history.replaceState(null,'',location.pathname+(key==='submissions'?'':'?section='+key));
+  }
   const [metricSource, setMetricSource] = useState(document.body.hasAttribute('data-artist-pilot') ? 'artist-pilot' : 'all');
   const [filter, setFilter] = useState('');
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(false);
   async function refresh() {
     const data = await request('/review');
+    if (section==='editorial' && !data.editorialEnabled || section==='patrons' && !data.patronsEnabled)navigate('submissions');
     setDashboard(data);
     setSignedOut(false);
   }
@@ -261,6 +272,7 @@ export function ReviewDesk() {
     setLoading(true);
     try {
       setApplication(await request('/review/applications/' + id));
+      history.replaceState(null,'',location.pathname+'?application='+encodeURIComponent(id));
     } catch (failure) {
       setError(failure);
     } finally {
@@ -299,6 +311,7 @@ export function ReviewDesk() {
   const submissions = dashboard.applications
     .filter(item => !pilotOnly || pilotIds.has(item.id))
     .map(item => ({ ...item, reference: item.reference || item.id.slice(0, 8).toUpperCase() }))
+    .filter(item => !status || item.status===status)
     .filter(item => [item.reference, item.name, item.email].some(value => value?.toLowerCase().includes(search)));
   const metrics = pilotOnly ? Object.fromEntries(['started','submitted','published','validated_assets'].map(k=>[k,pilotOnly[k]]))
     : metricSource === 'all' ? dashboard.metrics : dashboard.campaignMetrics;
@@ -306,12 +319,23 @@ export function ReviewDesk() {
     <div className="desk-bar">
       <nav aria-label="Review desk sections">
         {[['submissions', 'Submissions'], ['callbacks', 'Call requests'], ['mail', 'Email queue'],
-          ...(dashboard.editorialEnabled ? [['editorial','Editorial']] : [])].map(([key, label]) =>
+          ...(dashboard.editorialEnabled ? [['editorial','Editorial']] : []),
+          ...(dashboard.patronsEnabled ? [['patrons','Patrons']] : [])].map(([key, label]) =>
           <button type="button" className="button secondary" key={key} aria-current={section === key ? 'page' : undefined}
-            onClick={() => { setSection(key); setApplication(null); setError(null); }}>{label}</button>)}
+            onClick={() => navigate(key)}>{label}</button>)}
       </nav>
       <div className="desk-actions">
-        <button className="button secondary" type="button" onClick={() => { refresh().catch(setError); if (application) open(application.id); }}>
+        <button className="button secondary" type="button" onClick={async () => {
+          setError(null);
+          try {
+            await refresh();
+            setRevision(n=>n+1);
+            if (application) await open(application.id);
+          } catch (failure) {
+            if (failure.status===401) { setSignedOut(true);setDashboard(null);setApplication(null); }
+            else setError(failure);
+          }
+        }}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M20 10a8.25 8.25 0 1 0-.65 5.7" /></svg>
           Refresh
         </button>
@@ -322,8 +346,7 @@ export function ReviewDesk() {
       </div>
     </div>
     <ErrorBox error={error} />
-    {!application && section !== 'editorial' && <>
-      <p className="field-hint">Storage {dashboard.storage === 'Neon' ? 'Neon Postgres and Object Storage' : 'Local SQLite and media'}</p>
+    {!application && ['submissions','mail'].includes(section) && <>
       <label className="metric-source" htmlFor="metric-source">{dashboard.pilotMetrics ? 'Review group' : 'Metrics source'}
         <select id="metric-source" value={metricSource} onChange={(event) => setMetricSource(event.target.value)}>
           {dashboard.pilotMetrics && <option value="artist-pilot">Artist sandbox</option>}
@@ -331,15 +354,15 @@ export function ReviewDesk() {
           <option value="taos-artists">Taos artist invitation</option>
         </select>
       </label>
-      <dl className="metrics">
+      {section==='submissions' && <dl className="metrics">
         {labels.filter(([key]) => metrics[key] !== undefined)
           .map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{metrics[key]}</dd></div>)}
-      </dl>
+      </dl>}
     </>}
-    {!application && messages.some((item) => item.state === 'failed') &&
+    {!application && ['submissions','mail'].includes(section) && messages.some((item) => item.state === 'failed') &&
       <p className="problem" role="status">Email delivery needs attention. Review the failed messages in the email queue.</p>}
     {section === 'submissions' && (application ?
-      <ApplicationReview key={application.id} item={application} close={() => setApplication(null)}
+      <ApplicationReview key={application.id} item={application} close={() => navigate('submissions')}
         change={async (action, note, clearance) => {
           const item = await request('/review/applications/' + application.id, 'POST', { revision: application.revision, action, note, clearance });
           setApplication(item);
@@ -350,9 +373,17 @@ export function ReviewDesk() {
           }
         }} /> :
       <div className="desk-list">
+        <div className="staff-filters">
         <Field id="submission-search" label="Find by reference, name or email" type="search"
           value={filter} onChange={event => setFilter(event.target.value)} />
-        {submissions.length === 0 && <p>{search ? 'No matching submissions.' : 'No artist submissions yet.'}</p>}
+        <label className="field">Submission status
+          <select value={status} onChange={event=>setStatus(event.target.value)}>
+            <option value="">All statuses</option>
+            {[...new Set(dashboard.applications.map(item=>item.status))].sort().map(key=>
+              <option key={key} value={key}>{key[0].toUpperCase()+key.slice(1)}</option>)}
+          </select>
+        </label></div>
+        {submissions.length === 0 && <p>{search || status ? 'No matching submissions.' : 'No artist submissions yet.'}</p>}
         {submissions.map((item) => <article key={item.id} className="desk-row submission-row">
           <span className="submission-portrait" aria-hidden="true">
             {item.name.slice(0, 1)}
@@ -365,11 +396,12 @@ export function ReviewDesk() {
             aria-label={'Open ' + item.name}>Open</button>
         </article>)}
       </div>)}
-    {section === 'callbacks' && <div className="desk-list">
+    {section === 'callbacks' && <div className="staff-columns">
       {dashboard.callbacks.length === 0 && <p>No call requests yet.</p>}
       {dashboard.callbacks.map((record) => <CallbackCard key={record.id} record={record} refresh={refresh} />)}
     </div>}
-    {section === 'editorial' && <EditorialDesk />}
+    {section === 'editorial' && dashboard.editorialEnabled && <EditorialDesk refreshKey={revision} />}
+    {section === 'patrons' && dashboard.patronsEnabled && <PatronDesk refreshKey={revision} />}
     {section === 'mail' && <div className="desk-list">
       <p>{pilotOnly ? 'The test sender runs on the rehearsal Mac. A sent status means the mail server accepted the message.' : 'The queue retries temporary failures. Review failed messages before retrying.'}</p>
       <button className="button secondary left" type="button" onClick={() => refresh().catch(setError)}>Refresh queue</button>
