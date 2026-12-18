@@ -286,6 +286,9 @@ function SourceCheck({dashboard, refresh}) {
     catch { last={error:'The last report could not be read.'}; }
   }
   const result=report||last;
+  const lastCheck=job?.name==='calendar:manual'?
+    'Last staff check · '+denverTime(new Date(Number(job.completed_at))).replace('T',' ')+' MT':
+    'Last scheduled check · '+job?.name.slice(9);
   async function check() {
     setChecking(true);
     setError(null);
@@ -299,11 +302,13 @@ function SourceCheck({dashboard, refresh}) {
     <div>
       <p>Public submissions need approval. Complete listings from trusted calendars appear automatically.</p>
       {result&&<div role="status" className="field-hint">
-        {report?'Source check complete':'Last scheduled check · '+job.name.slice(9)}
+        {report?'Source check complete':lastCheck}
         {result.error?' · '+result.error:' · '+(result.scanned||0)+' checked · '+(result.published||0)+' published · '+(result.removed||0)+' removed'}
         {result.sourcesNeedingAttention?.length>0&&<details>
-          <summary>{result.sourcesNeedingAttention.length} sources need attention</summary>
-          <ul>{result.sourcesNeedingAttention.map((url,index)=><li key={index}>{httpsUrl(url)?
+          <summary>{result.sourcesNeedingAttention.length===1?'1 source needs attention':result.sourcesNeedingAttention.length+' sources need attention'}</summary>
+          <p>We keep existing listings through their scheduled dates when a calendar is unavailable.</p>
+          <ul>{result.sourcesNeedingAttention.map((url,index)=><li key={index}>
+            {result.sourceIssues?.[url]&&<>{result.sourceIssues[url]} · </>}{httpsUrl(url)?
             <a href={url} target="_blank" rel="noreferrer">{url}</a>:String(url)}</li>)}</ul>
         </details>}
       </div>}
@@ -356,7 +361,7 @@ function ReviewQueue({dashboard,view,refresh}) {
         <Select label="City" options={{'':'Both cities',...cities}} {...filter('city')}/>
         <Select label="Source" options={{'':'All sources','Public submission':'Public submissions','Trusted calendar':'Trusted calendars','Imported draft':'Imported drafts'}} {...filter('source')}/>
         <Select label="Status" options={{'':'All statuses',...stateOptions}} {...filter('status')}/>
-        <Select label="Dates" options={{'':'All dates',upcoming:'Current & upcoming',archive:'Archive'}} {...filter('dates')}/>
+        <Select label="Dates" options={{'':'All dates',upcoming:'Now & upcoming',archive:'Archive'}} {...filter('dates')}/>
         <button className="button secondary" type="button" onClick={()=>{setOpen('');setFilters(emptyFilters);}}>Clear filters</button>
       </div>
       <div className="ed-tools">

@@ -355,6 +355,24 @@ const eventOn=(slug,date,overrides={})=>({
   url:'https://harwoodmuseum.org/events/'+slug+'/',startDate:date+'T16:00-7:00',endDate:date+'T18:00-7:00',...overrides,
 });
 
+test('source checks retry temporary outages once and distinguish empty sources from access errors',async t=>{
+  const f=await fixture(t);
+  const settings=officialSettings();
+  const url=settings.sources[0].url;
+  let attempts=0;
+  const run=fetcher=>discoverCalendar(f.editorial,settings,new Date(),fetcher);
+  const retry=await run(async(_url,options)=>{
+    assert.equal(options.redirect,'error');
+    return ++attempts===1?new Response(null,{status:503}):Response.json([]);
+  });
+  assert.equal(attempts,2);
+  assert.equal(retry.sourceIssues[url],'No calendar entries recognized');
+  const denied=await run(async()=>{ attempts++; return new Response('private error',{status:403}); });
+  assert.equal(attempts,3);
+  assert.equal(denied.sourceIssues[url],'Calendar returned HTTP 403');
+  assert.doesNotMatch(JSON.stringify(denied),/private error/);
+});
+
 test('only official calendar occurrences publish directly, with credit and stable IDs, and a staff decision sticks',async t=>{
   const f=await fixture(t);
   const settings=officialSettings();

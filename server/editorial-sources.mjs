@@ -202,9 +202,28 @@ export function sourceEvents(body, input, now = new Date()) {
   });
 }
 
-async function readSource(url, fetcher, image = false) {
-  const response = await fetcher(url,{ redirect:'error', signal:AbortSignal.timeout(8000), headers:{ accept:image?'image/jpeg,image/png,image/webp':'application/json,text/html' } });
-  if (!response.ok) throw new Error('Source HTTP ' + response.status);
+async function readSource(url, fetcher, image = false, retry = false) {
+  const headers={accept:image?'image/jpeg,image/png,image/webp':'text/html,application/json',
+    'user-agent':'ArtSouthwest Calendar (+https://artsouthwest.com/)'};
+  const load=()=>fetcher(url,{redirect:'error',signal:AbortSignal.timeout(10000),headers});
+  let response;
+  // Limit retries to a transient failure on a calendar index. Do not retry
+  // access denials, rate limits, redirects or the individual program pages.
+  if (!image && retry) {
+    try { response=await load(); }
+    catch (error) {
+      if (error.name!=='TimeoutError' && !['ECONNRESET','EAI_AGAIN','ETIMEDOUT'].includes(error.cause?.code)) throw error;
+    }
+    if (!response || [502,503,504].includes(response.status)) {
+      await response?.body?.cancel();
+      await new Promise(resolve=>setTimeout(resolve,500));
+      response=await load();
+    }
+  } else response=await load();
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error('Source HTTP ' + response.status);
+  }
   const reader = response.body.getReader();
   const bytes = [];
   let total = 0;
@@ -222,7 +241,7 @@ async function readSource(url, fetcher, image = false) {
   }
 }
 async function sourceCandidates(input, now, fetcher) {
-  const body = await readSource(input.url,fetcher);
+  const body = await readSource(input.url,fetcher,false,true);
   const seen = new Map(sourceEvents(body,input,now).map(row => [row.key,row]));
   if (input.detailPath) {
     const root = new URL(input.url);
@@ -322,7 +341,7 @@ async function officialListings(rows, now, fetcher) {
       try { details.set(url,await readSource(url,fetcher)); } catch { details.set(url,null); }
     }
   }
-  await Promise.all([readNext(),readNext(),readNext()]);
+  await Promise.all([readNext(),readNext()]);
   return rows.map(({key,input,info})=>{
     const detail=detailFacts(info,input,details.get(info.source));
     return {key,input,listing:venueListing(input,info,now,detail),detailFailed:details.get(info.source)===null};
@@ -332,14 +351,27 @@ async function officialListings(rows, now, fetcher) {
 export async function discoverCalendar(editorial, settings, now = new Date(), fetcher = fetch) {
   const reads = await Promise.allSettled(settings.sources.map(input => sourceCandidates(input, now, fetcher)));
   const candidates = new Map(), trusted=new Map(), observed=new Map();
-  const problems=new Set();
+  const problems=new Map();
+  function flag(url,reason) {
+    if (!problems.has(url)) problems.set(url,new Set());
+    problems.get(url).add(reason);
+  }
   const when=denverTime(now);
   const existing=await editorial.db.prepare(`SELECT source_key,state,draft FROM editorial_records
     WHERE category='calendar' AND source_key LIKE 'feed:%' AND reviewed_by IS NULL`).all();
   const known=new Map(existing.map(row=>[row.source_key,row]));
   for (const [i,result] of reads.entries()) {
     const input=settings.sources[i];
-    if (result.status==='rejected' || !result.value.length) { problems.add(input.url); continue; }
+    if (result.status==='rejected') {
+      const error=result.reason;
+      // Never return the body, exception or request details to the browser.
+      const status=error?.message?.match(/^Source HTTP (\d{3})$/)?.[1];
+      flag(input.url,status?'Calendar returned HTTP '+status:
+        error?.name==='TimeoutError'?'Calendar timed out':
+        error?.message==='Source page is too large.'?'Calendar exceeded the size limit':'Calendar could not be reached');
+      continue;
+    }
+    if (!result.value.length) { flag(input.url,'No calendar entries recognized'); continue; }
     const official=officialSource(input);
     if (official) observed.set(input.url,new Set());
     for (const row of result.value) {
@@ -348,7 +380,7 @@ export async function discoverCalendar(editorial, settings, now = new Date(), fe
         if (!known.get(row.key) || !JSON.parse(known.get(row.key).draft).feed) candidates.set(row.key,row);
         continue;
       }
-      if (!sourcePath(official,row.info.source)) { problems.add(input.url); continue; }
+      if (!sourcePath(official,row.info.source)) { flag(input.url,'Unrecognized program link'); continue; }
       observed.get(input.url).add(row.key);
       if (known.has(row.key) || (row.inWindow && !expired(row.info,when) &&
         !['canceled','postponed'].includes(row.info.scheduleStatus))) trusted.set(row.key,{ ...row,input:official });
@@ -366,9 +398,9 @@ export async function discoverCalendar(editorial, settings, now = new Date(), fe
   }
   let published=0,removed=0,skipped=0;
   for (const {key,input,listing,detailFailed} of await officialListings([...trusted.values()],now,fetcher)) {
-    if (!listing) { skipped++; problems.add(input.url); continue; }
+    if (!listing) { skipped++; flag(input.url,'Incomplete listing'); continue; }
     if (detailFailed) {
-      problems.add(input.url);
+      flag(input.url,'A program page could not be loaded');
       if (known.get(key)?.state==='approved') continue;
     }
     if (await editorial.publishFeed(key,listing.info,listing.metadata)) published++;
@@ -403,5 +435,6 @@ export async function discoverCalendar(editorial, settings, now = new Date(), fe
     } catch {}
   }
   return { mode:usedModel?'ai':observed.size?'official feeds':'source order', scanned:candidates.size+trusted.size,
-    changed:changed+published+removed,published,removed,skipped,sourcesNeedingAttention:[...problems] };
+    changed:changed+published+removed,published,removed,skipped,sourcesNeedingAttention:[...problems.keys()],
+    sourceIssues:Object.fromEntries([...problems].map(([url,reasons])=>[url,[...reasons].join(' · ')])) };
 }

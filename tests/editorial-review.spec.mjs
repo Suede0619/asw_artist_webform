@@ -16,7 +16,7 @@ test('editorial queue separates public submissions, trusted calendars and past d
   await page.route('**/api/review',route=>route.fulfill({json:staff}));
   await page.route('**/api/review/editorial',route=>route.fulfill({json:{...api,records:[publicItem,feedItem],page:1,hasMore:true}}));
   await page.route('**/api/review/editorial?page=2',route=>route.fulfill({json:{...api,records:[archivedItem],page:2,hasMore:false}}));
-  await page.route('**/api/review/editorial/refresh',route=>route.fulfill({json:{scanned:4,published:1,removed:0,sourcesNeedingAttention:[]}}));
+  await page.route('**/api/review/editorial/refresh',route=>route.fulfill({json:{scanned:4,published:1,removed:0,sourcesNeedingAttention:['https://example.test/calendar'],sourceIssues:{'https://example.test/calendar':'No calendar entries recognized'}}}));
   await page.route('**/api/review/editorial/media/*',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="350" height="350"/>'}));
   await page.route('https://catalog.example.test/**',route=>route.abort());
   await page.route('**/api/review/editorial/records/*',route=>{
@@ -30,6 +30,8 @@ test('editorial queue separates public submissions, trusted calendars and past d
   await expect(page.getByRole('link',{name:'Submit an event'})).toHaveAttribute('href','https://catalog.example.test/submit-event?city=taos');
   await button('Check calendar sources').click();
   await expect(page.locator('.ed-sources')).toContainText('4 checked · 1 published');
+  await page.getByText('1 source needs attention').click();
+  await expect(page.locator('.ed-sources li')).toContainText('No calendar entries recognized');
   await filter('Dates').selectOption('archive');
   await expect(page.locator('.ed-record h3')).toHaveText(['Past show']);
   await button('Clear filters').click();
