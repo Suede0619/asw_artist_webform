@@ -62,3 +62,9 @@ GitHub holds the source and GitHub Pages serves the design prototype. The live a
 For the itinerary, keep the optional `ITINERARY_OPENAI_API_KEY` on the server and set a project budget at the provider. The app calculates feasible routes from published venue schedules, seasonal hours and estimated travel. The model can choose among those routes. The route builder offers suggested itineraries while model access is unavailable. Test the model, unavailable stop flow and choices with the interaction designer before representing it as live AI.
 
 SQLite backups and retention scripts apply to the local SQLite source. For hosted Neon, check the plan’s restore window, schedule secured database exports, and back up the private object bucket separately before real intake volume increases. Test a restore of a record and its media together.
+
+## Venue rotation in rehearsal
+
+Apply migration 11 with `npm run migrate:postgres` using the direct rehearsal connection before starting a catalog that exposes `directoryRosters`. The additive `directory_rosters` table contains the directory key, publication time and sorted public venue IDs. Startup records only membership changes, then reconstructs each schedule in memory. Page requests do not write to this table.
+
+Check both cities across Galleries, Experiences, Dining and Lodging. Only gallery pages have a spotlight. If rollback is needed, redeploy the previous paired revision and retain the roster history for the next release.

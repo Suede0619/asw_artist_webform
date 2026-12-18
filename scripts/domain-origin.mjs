@@ -10,6 +10,7 @@ import { createApp } from '../server/app.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { cookie } from '../server/security.mjs';
 import { createPublicationFeed } from '../server/publications.mjs';
+import { reconcileDirectoryRosters } from '../server/directory-rosters.mjs';
 
 process.umask(0o077);
 const host = process.env.HOST || '127.0.0.1';
@@ -187,8 +188,11 @@ addSite(catalogUrl, catalogSite);
 
 const appInstances = [artist, curator, catalog];
 try {
-  const schema = await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=1').get();
-  if (!schema) throw new Error('Run the Neon schema migration first.');
+  const schema = await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version IN (1, 11)').all();
+  if (!schema.some(row => row.version === 1)) throw new Error('Run the Neon schema migration first.');
+  if (renderer?.directoryRosters && !schema.some(row => row.version === 11)) {
+    throw new Error('Run the directory roster migration before enabling venue rotation.');
+  }
   if (config.editorial && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=3').get())) {
     throw new Error('Run the editorial migration before enabling MVP2.');
   }
@@ -206,6 +210,10 @@ try {
   }
   await publications.refresh();
   await catalog.editorial?.calendar();
+  if (renderer?.directoryRosters) {
+    const history = await reconcileDirectoryRosters(catalog.db, renderer.directoryRosters);
+    renderer.restoreDirectoryHistory(history);
+  }
 } catch (error) {
   await Promise.all(appInstances.map(instance => instance.db.close()));
   console.error('Neon startup check failed.', error.code || error.name);
