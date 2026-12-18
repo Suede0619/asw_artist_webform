@@ -1,6 +1,7 @@
 @import './fonts.css';
 
 :root {
+  --control-inline: .875rem;
   color-scheme: light;
   --paper: #f6f2eb;
   --white: #fffdfa;
@@ -96,7 +97,7 @@ button:disabled { cursor: default; opacity: .58; }
 :where(:not(.stack)) > :is(.button, .actions):has(+ p) { margin-block-end: .75rem; }
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
-  min-height: calc(2.25rem - 2px); max-width: 100%; padding: calc(.4375rem - 1px) .875rem;
+  min-height: calc(2.25rem - 2px); width: fit-content; max-width: 100%; justify-self: start; padding: calc(.4375rem - 1px) var(--control-inline);
   font-size: .9375rem; font-weight: 400; line-height: 1.2;
   text-decoration: none; text-align: center; overflow-wrap: anywhere;
   background: var(--forest); color: var(--white); border: 1px solid var(--forest);
@@ -152,7 +153,7 @@ button:disabled { cursor: default; opacity: .58; }
 .field-error { display: block; color: var(--danger); font-size: var(--text-small); font-weight: 700; }
 .required { color: var(--clay); }
 input:not([type='checkbox']), select, textarea {
-  width: 100%; min-height: 2.25rem; padding: .465rem .8rem;
+  width: 100%; max-width: 26rem; min-height: 2.25rem; padding: .465rem .8rem;
   border: 1px solid var(--control-rule); color: var(--ink); background: var(--white);
 }
 select {
@@ -167,6 +168,7 @@ select {
 @media (forced-colors: active) {
   select { appearance: auto; background-image: none; }
 }
+textarea { max-width: 38rem; }
 input[type='file'] { padding: .375rem .5rem; max-width: 100%; line-height: 1.14; }
 input[type='file']::file-selector-button {
   border-radius: 0; border: 1px solid var(--rule); background: var(--soft); color: var(--ink); padding: calc(.225rem - 1px) .55rem; margin-right: .6rem; font: inherit; font-weight: 400; cursor: pointer;
@@ -209,9 +211,9 @@ legend { margin: 0 0 .85rem; font-family: var(--serif); font-size: 1.35rem; }
   display: flex; align-items: center; justify-content: space-between; gap: .8rem 1.5rem;
   flex-wrap: wrap; padding-block: .85rem; border-block: 1px solid var(--rule);
 }
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; list-style: none; padding: 0; margin: 0; }
+.steps { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
 .steps li + li { margin-top: 0; }
-.steps button { width: 100%; height: 100%; }
+.steps button { height: 100%; }
 .save-note { color: var(--muted); font-size: var(--text-small); margin: 0 .45rem 0 0; }
 .work-summary { padding: 0; list-style: none; }
 .work-summary li { display: flex; align-items: center; gap: 1rem; }
@@ -262,7 +264,6 @@ legend { margin: 0 0 .85rem; font-family: var(--serif); font-size: 1.35rem; }
   .desk-bar { display: grid; grid-template-columns: minmax(0, 1fr); }
   .desk-bar nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .desk-actions { display: grid; grid-template-columns: 1fr 1fr; width: calc(50% - .25rem); justify-self: end; }
-  .desk-bar button { padding-inline: .5rem; }
 }
 @media (max-width: 32rem) {
   .desk-bar nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -291,7 +292,7 @@ legend { margin: 0 0 .85rem; font-family: var(--serif); font-size: 1.35rem; }
   .submission-row { grid-template-columns: 4.5rem minmax(0, 1fr); gap: .5rem .75rem; padding: .75rem; }
   .submission-row > div { grid-area: 1 / 2 / 3; padding: 0; }
   .submission-portrait { align-self: end; min-height: 0; aspect-ratio: 4 / 5; width: 100%; }
-  .submission-row .button { align-self: start; padding-inline: .5rem; }
+  .submission-row .button { align-self: start; }
 }
 .desk-detail { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 64rem) {
@@ -318,13 +319,13 @@ legend { margin: 0 0 .85rem; font-family: var(--serif); font-size: 1.35rem; }
   .artist-columns, .studio-panel { grid-template-columns: minmax(0, 1fr); }
   .studio-panel img { aspect-ratio: 1.7; }
   .steps-bar nav { width: 100%; }
-  .steps button, .steps-bar .actions button { font-size: var(--text-small); padding-inline: .375rem; }
+  .steps button, .steps-bar .actions button { font-size: var(--text-small); }
 }
 @media (max-width: 36rem) {
   .steps-bar .save-note { width: 100%; }
   .steps-bar .actions { width: 100%; gap: .5rem; }
-  .steps-bar .actions button { flex: auto; }
 }
+@media (max-width: 440px) { :root { --control-inline: .625rem; } }
 @media (max-width: 480px) {
   .field-grid { grid-template-columns: 1fr; }
   .field-grid.dimensions { grid-template-columns: repeat(2,minmax(0,1fr)); }

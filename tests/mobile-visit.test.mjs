@@ -121,3 +121,30 @@ test('advanced route uses visitor starting point and keeps a requested first sto
   assert.ok(route.stops.every(stop=>stop.point.length===2 && stop.time>='12:00' && stop.endTime<='14:30'));
   assert.equal(new URL(route.map).searchParams.get('origin'),'36.407,-105.5734');
 });
+
+test('signed-in routes preserve duration, catalog references and interests without storing location or notes',async t=>{
+  const {request}=await fixture(t);
+  const input=itineraryRequest.parse({date:'2026-12-19',startTime:'10:00',hours:'8',interests:['art','galleries','experiences'],
+    preference:'Include lunch',transport:'drive',location:[36.407,-105.5734]});
+  const plan=await planItinerary(input,{}, {now:new Date('2026-12-18T15:00:00Z')});
+  assert.ok(plan.stops.length>3);
+  const state={decisions:{},plans:[{id:randomUUID(),name:'Saturday',input,plan}],
+    trips:[{id:randomUUID(),name:'Art walk',stops:[
+      {day:input.date,href:'/taos/artists/artist-a',duration:45},
+      {day:input.date,href:'/taos/artists/artist-a/painting',duration:30}]}]};
+  const write=version=>request('/state',{owner:'buyer',method:'PUT',json:{version,state}});
+  const response=await write(0);
+  assert.equal(response.status,200,await response.text());
+  const stored=(await (await request('/state',{owner:'buyer'})).json()).state;
+  assert.deepEqual(stored.trips,state.trips);
+  const record=stored.plans[0];
+  assert.deepEqual(record.input.interests,input.interests);
+  assert.equal(record.plan.stops.length,plan.stops.length);
+  assert.ok(record.plan.stops.some(stop=>stop.href?.includes('/food/')));
+  assert.equal(record.input.preference,undefined);
+  assert.equal(record.input.location,undefined);
+  assert.equal(record.plan.map,undefined);
+  assert.equal(record.plan.originPoint,undefined);
+  state.trips[0].stops[0].href='https://example.test/taos/artists/artist-a';
+  assert.equal((await write(1)).status,400);
+});

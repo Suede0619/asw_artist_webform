@@ -15,8 +15,8 @@ test('staff can review aggregate patron activity and filter shared works at all 
   const desk=page.locator('.patron-desk');
   await expect(page.locator('.desk-bar [aria-current]')).toHaveText('Patrons');
   await expect(desk.getByRole('heading',{name:'Patron activity'})).toBeVisible();
-  await expect(desk.getByRole('link',{name:'Lineup'})).toHaveAttribute('href','https://example.test/discover?tab=lineup');
-  for(const [name,hash] of [['Saved','saved'],['My Itineraries','itineraries'],['My Collection','collection'],['Account','account']]){
+  await expect(desk.getByRole('link',{name:'What’s On'})).toHaveAttribute('href','https://example.test/discover?tab=events');
+  for(const [name,hash] of [['Saved','saved'],['My Routes','routes'],['My Collection','collection'],['Account','account']]){
     await expect(desk.getByRole('link',{name,exact:true})).toHaveAttribute('href','https://example.test/saved#'+hash);
   }
   for(const width of [1920,1600,1280,820,768,390,320]){

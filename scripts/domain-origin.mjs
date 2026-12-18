@@ -57,7 +57,7 @@ const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|favicon\.(?:ico|svg)|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
 const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
-const catalogApi = /^\/api\/(?:health|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
+const catalogApi = /^\/api\/(?:health|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|routes|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
 const reviewApi = /^\/api\/review(?:\/.*)?$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
 const hostOf = (url) => new URL(url).host;
@@ -98,7 +98,7 @@ catalogSite.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex, nofollow',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: https://tile.openstreetmap.org; frame-src https://www.google.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
   });
   if (catalogUrl.startsWith('https:')) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -107,6 +107,7 @@ catalogSite.use(async (req, res, next) => {
   if (!['GET','HEAD'].includes(req.method)) return next();
   const path = getPage(req);
   const query = new URL(req.originalUrl, catalogUrl).searchParams;
+  if (path === '/plan') return res.redirect(302, '/routes' + new URL(req.originalUrl, catalogUrl).search);
   const oldCampaign = path === '/' && query.get('campaign') === 'taos-artists';
   if (path === '/discover' && (!renderer || !config.mobileVisit || query.has('classic'))) return res.redirect(302, '/');
   if (!oldCampaign && !legacyArtistPages.has(path)) return next();
@@ -145,7 +146,7 @@ if (renderer) {
     const query = new URL(req.originalUrl, catalogUrl).searchParams;
     let editorial = null;
     if (catalog.editorial) {
-      const needsCalendar = ['/', '/discover', '/plan', '/saved'].includes(path) ||
+      const needsCalendar = ['/', '/discover', '/routes', '/plan', '/saved'].includes(path) ||
         /^\/(taos|santa-fe)(?:$|\/whats-on(?:\/|$))/.test(path);
       const date = /^\/weekly\/(\d{4}-\d{2}-\d{2})$/.exec(path)?.[1];
       const issueList = path === '/weekly' ? (await catalog.newsletter.list()).filter(issue=>issue.state==='sent') : [];
