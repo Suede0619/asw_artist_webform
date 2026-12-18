@@ -16,7 +16,7 @@ const local = () => denverTime().slice(0,10);
 const nextIssue = () => Array.from({length:8},(_,i)=>offsetDate(local(),i+1)).find(isIssueDate);
 const image = await sharp({create:{width:1200,height:750,channels:3,background:'#8a543d'}}).jpeg().toBuffer();
 const values = overrides => ({
-  city:'taos', kind:'opening', title:'An edited opening',venue:'Example Gallery',
+  city:'taos', kind:'opening', title:'An edited opening',venue:'Example Gallery',address:'1 Plaza, Taos, NM',admission:'Free',
   startDate:offsetDate(local(),1),endDate:offsetDate(local(),1),startTime:'16:00',endTime:'18:00',
   source:'https://events.example.com/opening',summary:'The gallery opens an exhibition of work in clay.',
   contact:'editor@example.com',imageAlt:'Work in clay',imageRights:true,...overrides,
@@ -141,7 +141,7 @@ test('discovery ranks official rows, deduplicates them, and sends source changes
   assert.equal((await f.editorial.get(initial.id)).revision,2);
 });
 
-test('a contributor can submit an event without a photo and the curator can publish it',async t=>{
+test('a contributor must supply a photo before a submission can enter review',async t=>{
   const f=await fixture(t);
   const form=new FormData();
   const fields=values({organizer:'Example Organizer',imageCredit:'Unattached credit'});
@@ -151,18 +151,8 @@ test('a contributor can submit an event without a photo and the curator can publ
   const result=await fetch(f.origin+'/api/editorial/submissions/calendar',{
     method:'POST',headers:{'x-intake-request':'1','idempotency-key':randomUUID()},body:form,
   });
-  assert.equal(result.status,201,await result.clone().text());
-  const created=await result.json();
-  const cookie=await signIn(f);
-  const queue=await (await f.get('/api/review/editorial',cookie)).json();
-  assert.equal(queue.records[0].draft.organizer,fields.organizer);
-  assert.equal(queue.records[0].image_id,null);
-  await f.approve(created.id,{},cookie);
-  const feed=await (await f.get('/api/editorial/calendar')).json();
-  assert.equal(feed.entries.length,1);
-  assert.equal(feed.entries[0].organizer,undefined);
-  assert.equal(feed.entries[0].contact,undefined);
-  assert.equal(feed.entries[0].imageCredit,undefined);
+  assert.equal(result.status,422,await result.clone().text());
+  assert.equal((await f.editorial.reviewQueue()).length,0);
 });
 
 test('event source adapters preserve organizer dates without inventing an ending time',()=>{
@@ -354,4 +344,195 @@ test('an expired reservation reconciles with Stripe after a lost webhook',async 
   session.status='expired';
   await state.reconcile(new Date(Date.now()+86400001));
   assert.equal((await state.status(proposal.id,proposal.token)).state,'released');
+});
+
+const officialSettings=()=>({sources:[{
+  url:'https://harwoodmuseum.org/event-type/harwood-events/',city:'taos',
+  venue:'Harwood Museum of Art',timeZone:'America/Denver',
+}]});
+const eventOn=(slug,date,overrides={})=>({
+  '@type':'Event',name:'Gallery tour '+slug,description:'This event is free. Organizer details.',
+  url:'https://harwoodmuseum.org/events/'+slug+'/',startDate:date+'T16:00-7:00',endDate:date+'T18:00-7:00',...overrides,
+});
+
+test('only official calendar occurrences publish directly, with credit and stable IDs, and a staff decision sticks',async t=>{
+  const f=await fixture(t);
+  const settings=officialSettings();
+  const day=offsetDate(local(),24);
+  const item=eventOn('july-tour',day);
+  const fetcher=async ()=>Response.json([item,item,{...item,url:'https://harwoodmuseum.org/outside/other/'}]);
+  const run=()=>discoverCalendar(f.editorial,settings,new Date(),fetcher);
+  const first=await run();
+  assert.equal(first.published,1);
+  assert.equal((await run()).changed,0);
+  const {week,upcoming}=await f.editorial.calendar();
+  assert.equal(week.length,0);
+  assert.equal(upcoming.length,1);
+  const row=upcoming[0];
+  assert.match(row.address,/Ledoux/);
+  assert.match(row.image,/^\/assets\/taos-harwood/);
+  assert.ok(row.imageCredit && row.imageAlt && row.imageSource);
+  assert.equal(row.venueGroup,'Harwood Museum of Art');
+  assert.equal((await f.editorial.get(row.id)).draft.imageRights,false);
+  assert.equal(row.admission,'Free');
+  assert.equal(row.startTime,'16:00');
+  assert.equal(row.endTime,'18:00');
+  assert.ok(!row.summary.includes('Organizer details'));
+  const byDate=async target=>(await (await f.get('/api/editorial/calendar?day='+target+'&until='+target)).json()).entries;
+  assert.equal((await byDate(day))[0].id,row.id);
+  assert.equal((await byDate(local())).length,0);
+  item.startDate=day+'T14:00-07:00';
+  assert.equal((await run()).changed,1);
+  assert.equal((await byDate(day))[0].id,row.id);
+  assert.equal((await byDate(day))[0].startTime,'14:00');
+  item.eventStatus='https://schema.org/EventCancelled';
+  await run();
+  assert.equal((await byDate(day)).length,0);
+  assert.equal((await f.editorial.calendar()).all[0].scheduleStatus,'canceled');
+  const cookie=await signIn(f);
+  const record=await f.editorial.get(row.id);
+  const remove=await f.change('/api/review/editorial/records/'+record.id,{revision:record.revision,action:'withdraw'},cookie);
+  assert.equal(remove.status,200);
+  item.eventStatus='https://schema.org/EventScheduled';
+  assert.equal((await run()).changed,0);
+  assert.equal((await f.editorial.calendar()).all.length,0);
+  assert.equal((await f.change('/api/review/editorial/refresh',{})).status,401);
+});
+
+test('legacy approved-source drafts receive pictures, expired dates stay archived and form uploads remain private',async t=>{
+  const f=await fixture(t);
+  const settings=officialSettings();
+  const day=offsetDate(local(),2);
+  const old=eventOn('old',offsetDate(local(),-5));
+  const next=eventOn('next',day);
+  const declined=eventOn('declined',day);
+  const cookie=await signIn(f);
+  const draft=await submit(f,'calendar',values({source:next.url,organizer:'Form organizer',imageCredit:'Form photographer'}));
+  const rows=sourceEvents(JSON.stringify([old,next,declined]),settings.sources[0]);
+  for (const row of rows) await f.editorial.upsertCandidate(row.key,row.info);
+  const rejected=(await f.editorial.reviewQueue()).find(row=>row.source_key===rows[2].key);
+  assert.equal((await f.change('/api/review/editorial/records/'+rejected.id,{action:'decline',revision:1},cookie)).status,200);
+  const run=()=>discoverCalendar(f.editorial,settings,new Date(),async()=>Response.json([next,declined]));
+  assert.equal((await run()).published,2);
+  assert.equal((await run()).changed,0);
+  const {upcoming,all}=await f.editorial.calendar();
+  assert.equal(upcoming.length,1);
+  assert.equal(all.length,2);
+  assert.ok(all.find(row=>row.ended).image);
+  assert.equal((await f.editorial.get(draft.id)).state,'pending');
+  assert.equal((await f.editorial.get(rejected.id)).state,'declined');
+  assert.ok(!JSON.stringify(all).includes('Form photographer'));
+});
+
+test('a healthy feed must omit an event for at least one day before removing it, and can restore the same ID',async t=>{
+  const f=await fixture(t);
+  const settings=officialSettings();
+  const date=offsetDate(local(),30);
+  const a=eventOn('a',date),b=eventOn('b',date);
+  const run=(n,events)=>discoverCalendar(f.editorial,settings,new Date(offsetDate(local(),n)+'T12:00:00Z'),async()=>Response.json(events));
+  await run(0,[a,b]);
+  const original=(await f.editorial.calendar()).upcoming.find(row=>row.source===a.url);
+  assert.equal((await run(1,[])).removed,0);
+  assert.equal((await run(2,[b])).removed,0);
+  assert.equal((await run(3,[b])).removed,1);
+  assert.equal((await f.editorial.calendar()).upcoming.length,1);
+  assert.equal((await run(4,[a,b])).published,1);
+  assert.equal((await f.editorial.calendar()).upcoming.find(row=>row.source===a.url).id,original.id);
+});
+
+test('calendar runs independent of newsletter jobs are leased across workers on Mountain Time',async t=>{
+  const f=await fixture(t);
+  const settings=officialSettings();
+  let requests=0;
+  const start=new Date('2027-07-04T10:55:00Z'); // 04:55 in New Mexico
+  const tasks=createNewsletter(f.editorial,settings,async()=>[],async()=>{
+    requests++;
+    return Response.json([eventOn('july','2027-07-10')]);
+  });
+  await Promise.all([tasks.calendarJobs(start),tasks.calendarJobs(start)]);
+  assert.equal(requests,1);
+  await tasks.calendarJobs(new Date('2027-07-04T11:01:00Z'));
+  assert.equal(requests,2);
+  assert.deepEqual((await f.editorial.db.prepare('SELECT name FROM editorial_jobs ORDER BY name').all()).map(r=>r.name),
+    ['calendar:2027-07-03','calendar:2027-07-04']);
+  assert.equal((await f.editorial.db.prepare('SELECT * FROM editorial_issues').all()).length,0);
+});
+
+test('public exhibitions require confirmed image permission, visiting hours, admission and an address',async t=>{
+  const f=await fixture(t);
+  const fields=values({kind:'exhibition',startTime:'',endTime:'',hours:'Thursday through Saturday, 10 am–5 pm'});
+  for (const missing of ['address','admission','hours','imageAlt','imageRights']) {
+    const testFields={...fields};
+    delete testFields[missing];
+    await assert.rejects(()=>f.editorial.submit('calendar',testFields,image,randomUUID()),error=>error.name==='ZodError');
+  }
+  const id=(await submit(f,'calendar',fields)).id;
+  assert.equal((await f.editorial.calendar()).upcoming.length,0);
+  await f.approve(id,{},await signIn(f));
+  assert.equal((await f.editorial.calendar()).upcoming[0].hours,fields.hours);
+});
+
+test('TCA day cards preserve multiple performances and match each end time against the venue details',async t=>{
+  const f=await fixture(t);
+  const input={url:'https://tcataos.org/events/',city:'taos',venue:'Taos Center for the Arts',adapter:'taos-center'};
+  const url=input.url+'theater-show/';
+  const day=offsetDate(local(),1);
+  const list='<article class="tca-card" data-day="'+day+'"><h3 class="tca-card__title"><a href="'+url+'">Theater show</a></h3>'+
+    '<span class="tca-slot__time">2pm</span><span class="tca-slot__time">7pm</span></article>';
+  const details=['14','19'].map(hour=>({'@type':'TheaterEvent',url,startDate:day+'T'+hour+':00',endDate:day+'T'+(Number(hour)+1)+':30'}));
+  let requests=0;
+  const fetcher=async request=>{
+    requests++;
+    return new Response(request===input.url?list:'<main>Price: $12</main><script type="application/ld+json">'+JSON.stringify(details)+'</script>');
+  };
+  await discoverCalendar(f.editorial,{sources:[input]},new Date(),fetcher);
+  assert.equal(requests,2);
+  const times=(await f.editorial.calendar()).upcoming.map(row=>[row.startTime,row.endTime,row.admission]).sort();
+  assert.deepEqual(times,[['14:00','15:30','$12'],['19:00','20:30','$12']]);
+});
+
+test('the editorial desk can correct public information without changing private contact and image rights',async t=>{
+  const f=await fixture(t);
+  const item=await submit(f,'calendar',values());
+  const cookie=await signIn(f);
+  const schedule={
+    city:'santa-fe',kind:'event',title:'A winter show',venue:'Example Studio',
+    source:'https://programs.example.test/show',imageAlt:'Close view of clay',imageCredit:'Studio photographer',
+    address:'1 Plaza, Santa Fe, NM',admission:'$5',startDate:offsetDate(local(),3),endDate:offsetDate(local(),3),
+    startTime:'15:00',endTime:'17:00',scheduleStatus:'scheduled',
+  };
+  const post=overrides=>f.change('/api/review/editorial/records/'+item.id,{
+    revision:1,action:'approve',clearance:true,schedule:{...schedule,...overrides},
+  },cookie);
+  for (const invalid of [{source:'javascript:void(0)'},{admission:''},{address:''},{title:''},{imageAlt:''}]) {
+    assert.equal((await post(invalid)).status,422);
+  }
+  assert.equal((await f.editorial.calendar()).upcoming.length,0);
+  const approved=await post({contact:'other@example.test',imageRights:false,imageSource:'https://example.test/other'});
+  assert.equal(approved.status,200,await approved.clone().text());
+  const {draft}=await approved.json();
+  assert.equal(draft.contact,values().contact);
+  assert.equal(draft.imageRights,true);
+  const [visible]=(await f.editorial.calendar()).upcoming;
+  for (const [field,value] of Object.entries(schedule)) assert.equal(visible[field],value);
+  assert.equal(visible.imageSource,undefined);
+  assert.equal(visible.contact,undefined);
+});
+
+test('the editorial desk can reach the archive after the first 300 records',async t=>{
+  const f=await fixture(t);
+  const add=f.editorial.db.prepare(`INSERT INTO editorial_records
+    (id,source_key,category,state,revision,draft,created_at,updated_at)
+    VALUES (?,?,'calendar','approved',1,?,0,1)`);
+  for (let index=0;index<301;index++) await add.run(randomUUID(),'fake-'+index,JSON.stringify({title:'Archive '+index}));
+  const cookie=await signIn(f);
+  const first=await (await f.get('/api/review/editorial',cookie)).json();
+  const last=await (await f.get('/api/review/editorial?page=2',cookie)).json();
+  assert.equal(first.today,first.now.slice(0,10));
+  assert.equal(first.page,1);
+  assert.equal(first.records.length,300);
+  assert.equal(first.hasMore,true);
+  assert.equal(last.records.length,1);
+  assert.equal(last.hasMore,false);
+  assert.equal(new Set([...first.records,...last.records].map(record=>record.id)).size,301);
 });

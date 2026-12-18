@@ -1,9 +1,10 @@
 import express from 'express';
 import { z } from 'zod';
 import { MAX_BYTES } from '../shared/intake.mjs';
-import { denverTime, isIssueDate, offsetDate } from '../shared/editorial.mjs';
+import { calendarFields, denverTime, isIssueDate, offsetDate } from '../shared/editorial.mjs';
 import { IntakeError } from './errors.mjs';
 import { createNewsletter } from './editorial-newsletter.mjs';
+import { discoverCalendar } from './editorial-sources.mjs';
 import { mailchimpClient, stripePayments } from './editorial-integrations.mjs';
 
 const uuid=z.uuid();
@@ -28,7 +29,7 @@ function handleUpload(work) {
 }
 function parseFailure(error) {
   if (!(error instanceof z.ZodError)) throw error;
-  const fields=Object.fromEntries(error.issues.map(issue=>[issue.path[0],issue.message]));
+  const fields=Object.fromEntries(error.issues.map(issue=>[issue.path.at(-1),issue.message]));
   throw new IntakeError(422,'Review the highlighted fields.',fields);
 }
 
@@ -54,9 +55,12 @@ export function installEditorial({ app, api, editorial, config, reviewer, requir
       catch {throw new IntakeError(503,'Signup is temporarily unavailable. Try again later.');}
       res.sendStatus(204);
     });
-    api.get('/editorial/calendar',async (_req,res)=>{
-      const { week, day, end }=await editorial.calendar();
-      res.json({ day,end,entries:week });
+    api.get('/editorial/calendar',async (req,res)=>{
+      const { day,until }=z.object({day:z.iso.date().optional(),until:z.iso.date().optional()}).parse(req.query);
+      const { upcoming, day:today, through }=await editorial.calendar();
+      const start=day||today, end=until||through;
+      if (start>end) throw new IntakeError(422,'Choose an end date on or after the start date.');
+      res.json({ day:start,end,entries:upcoming.filter(row=>row.startDate<=end && row.endDate>=start) });
     });
     api.get('/editorial/media/:id',async (req,res)=>{
       publicHeaders(res);
@@ -72,14 +76,14 @@ export function installEditorial({ app, api, editorial, config, reviewer, requir
       catch { throw new IntakeError(400,'The submission could not be read.'); }
       const file=form.get('image');
       const hasPhoto=file && typeof file!=='string' && file.size>0;
-      if (category==='sponsor' && !hasPhoto) throw new IntakeError(422,'Choose an image for this submission.',{ image:'Choose a photo.' });
+      if (!hasPhoto) throw new IntakeError(422,'Choose an image for this submission.',{ image:'Choose a photo.' });
       const fields=Object.fromEntries([...form].filter(([name,value])=>name!=='image'&&typeof value==='string'));
       if (fields.website) throw new IntakeError(422,'The submission could not be accepted.');
       fields.imageRights=fields.imageRights==='on';
-      if (hasPhoto && (!fields.imageRights || !fields.imageAlt?.trim())) {
+      if (!fields.imageRights || !fields.imageAlt?.trim()) {
         throw new IntakeError(422,'Add an image description and confirm permission to share it.');
       }
-      try { res.status(201).json(await editorial.submit(category,fields,hasPhoto?Buffer.from(await file.arrayBuffer()):null,key)); }
+      try { res.status(201).json(await editorial.submit(category,fields,Buffer.from(await file.arrayBuffer()),key)); }
       catch (error) { parseFailure(error); }
     });
     api.post('/editorial/sponsorship/:id/status',validateRate(requireRate,'sponsor-status',45),async (req,res)=>{
@@ -91,12 +95,20 @@ export function installEditorial({ app, api, editorial, config, reviewer, requir
   }
 
   if (staffHost) {
-    api.get('/review/editorial',reviewer,async (_req,res)=>{
-      const records=await editorial.reviewQueue();
+    api.post('/review/editorial/refresh',reviewer,validateRate(requireRate,'editorial-refresh',4),async (_req,res)=>{
+      const result=await discoverCalendar(editorial,settings);
+      onEditorialChange?.();
+      res.json(result);
+    });
+    api.get('/review/editorial',reviewer,async (req,res)=>{
+      const page=z.coerce.number().int().min(1).max(10000).default(1).parse(req.query.page);
+      const size=300;
+      const rows=await editorial.reviewQueue({limit:size+1,offset:(page-1)*size});
       const jobs=await editorial.db.prepare('SELECT name,completed_at,result FROM editorial_jobs ORDER BY lease_until DESC LIMIT 5').all();
-      const today=denverTime().slice(0,10);
+      const now=denverTime(),today=now.slice(0,10);
       const next=Array.from({ length:7 },(_,i)=>offsetDate(today,i)).find(isIssueDate);
-      res.json({ records,issues:await newsletter.list(),nextIssue:next,jobs,
+      res.json({ page,hasMore:rows.length>size,records:rows.slice(0,size),today,now,
+        issues:await newsletter.list(),nextIssue:next,jobs,catalogOrigin:origin,
         checkoutConfigured:Boolean(settings.stripe.key && settings.stripe.webhook),
         newsletterSending:settings.mailchimp.send });
     });
@@ -117,10 +129,17 @@ export function installEditorial({ app, api, editorial, config, reviewer, requir
         clearance:z.boolean().default(false),relatedId:uuid.or(z.literal('')).optional(),
         artistSlug:z.string().max(110).optional(),summary:z.string().trim().max(900).optional(),
         schedule:z.object({ startDate:z.iso.date(), endDate:z.iso.date(),
+          city:calendarFields.shape.city.optional(),kind:calendarFields.shape.kind.optional(),
+          title:calendarFields.shape.title.optional(),venue:calendarFields.shape.venue.optional(),
+          source:calendarFields.shape.source.optional(),imageAlt:z.string().trim().min(1).max(180).optional(),
+          imageCredit:z.string().trim().max(180).optional(),
           startTime:z.string().max(5),endTime:z.string().max(5),
-          scheduleStatus:z.enum(['scheduled','rescheduled','canceled','postponed']) }).optional(),note }).parse(req.body);
+          address:z.string().trim().max(220).optional(), hours:z.string().trim().max(160).optional(),
+          admission:z.string().trim().max(150).optional(),
+          scheduleStatus:z.enum(['scheduled','rescheduled','canceled','postponed']) }).optional(),note }).safeParse(req.body);
+      if (!choice.success) parseFailure(choice.error);
       try {
-        const result=await editorial.decide(uuid.parse(req.params.id),choice);
+        const result=await editorial.decide(uuid.parse(req.params.id),choice.data);
         if (result.category==='calendar') onEditorialChange?.();
         res.json(result);
       } catch (error) { parseFailure(error); }

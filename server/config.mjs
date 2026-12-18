@@ -39,7 +39,8 @@ function editorialSettings(env) {
   const stripe={ key:env.EDITORIAL_STRIPE_SECRET_KEY || '', webhook:env.EDITORIAL_STRIPE_WEBHOOK_SECRET || '' };
   return { origin,sources,signup,mailchimp,stripe,sponsorPrice,logo:env.EDITORIAL_LOGO_URL || origin+'/ArtSouthwest-wordmark.png',
     address:env.EDITORIAL_POSTAL_ADDRESS || '', modelKey:env.EDITORIAL_OPENAI_API_KEY || '',
-    model:env.EDITORIAL_OPENAI_MODEL || 'gpt-4o-mini', jobs:env.EDITORIAL_JOBS==='1' };
+    model:env.EDITORIAL_OPENAI_MODEL || 'gpt-4o-mini', jobs:env.EDITORIAL_JOBS==='1',
+    calendarJobs:env.EDITORIAL_CALENDAR_JOBS===undefined ? env.NODE_ENV==='production' : env.EDITORIAL_CALENDAR_JOBS==='1' };
 }
 
 export function loadConfig(env = process.env) {

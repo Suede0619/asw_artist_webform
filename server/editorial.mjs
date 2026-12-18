@@ -13,8 +13,16 @@ function approvedPhoto({ imageAlt, imageCredit }, imageId) {
 }
 function calendarPublic(row, imageId) {
   const out = calendarFields.parse(row);
-  return { ...out, ...approvedPhoto(row,imageId), priority:row.priority || 0 };
+  const picture=imageId ? approvedPhoto(row,imageId) :
+    row.feed && /^\/assets\/[a-z0-9-]+\.webp$/.test(row.image) ?
+      {image:row.image,imageAlt:row.imageAlt,imageCredit:row.imageCredit,imageSource:row.imageSource,venueGroup:row.venueGroup} : {};
+  if (!picture.image || !picture.imageAlt || !out.address || !out.admission || (!out.startTime && !out.hours)) {
+    throw new IntakeError(422,'Add an image, image description, street address, admission and visiting hours or a start time.');
+  }
+  return { ...out, ...picture, priority:row.priority || 0 };
 }
+const occurrence = row => [row.city,row.title,row.venue,row.startDate,row.startTime]
+  .map(v=>String(v||'').toLowerCase().replace(/\s+/g,' ').trim()).join('|');
 
 export function createEditorial({ db, config, media, imageResponse, cacheCalendar }) {
   const only = db.prepare('SELECT * FROM editorial_records WHERE id=?');
@@ -44,9 +52,10 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
   }
   async function submit(category, input, bytes, key) {
     const fields = (category === 'sponsor' ? sponsorSubmission : calendarSubmission).parse(input);
+    if (!bytes?.length) throw new IntakeError(422,'Choose a photo.');
     const today = denverTime().slice(0,10);
     if (category === 'sponsor' ? fields.issueDate <= today || fields.issueDate > offsetDate(today,90) :
-      fields.endDate < today || fields.startDate > offsetDate(today,366)) {
+      expired(fields,denverTime()) || fields.startDate > offsetDate(today,366)) {
       throw new IntakeError(422, 'Choose dates within the available submission window.');
     }
     const sourceKey = 'form:' + category + ':' + key;
@@ -67,6 +76,7 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
     }
   }
   async function upsertCandidate(sourceKey, input, { copy,priority } = {}) {
+    if (!/^feed:[a-f0-9]{64}$/.test(sourceKey)) throw new Error('Invalid feed key.');
     const info = calendarFields.parse(input);
     const fingerprint=digest(JSON.stringify(info));
     const draft={ ...info, summary:copy || info.summary, sourceFingerprint:fingerprint, ai:true, imageRights:false };
@@ -80,13 +90,70 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
         return true;
       }
       const record = data(rows);
-      if (record.state === 'withdrawn') return false;
+      if (record.state === 'withdrawn' || record.state==='declined' || record.reviewed_by || record.draft.feed) return false;
       if (record.draft.sourceFingerprint===fingerprint) return false;
       const next = { ...record.draft, ...draft, imageRights: record.draft.imageRights };
       await db.prepare("UPDATE editorial_records SET draft=?,state='pending',revision=revision+1,updated_at=? WHERE id=?")
         .run(JSON.stringify(next),when,rows.id);
       await audit.run(rows.id,'worker','source_changed','',when);
       return true;
+    });
+  }
+  async function duplicate(id, candidate) {
+    if (candidate.scheduleStatus==='canceled') return false;
+    const visible = await db.prepare("SELECT approved FROM editorial_records WHERE category='calendar' AND approved IS NOT NULL AND id<>?").all(id);
+    return visible.some(({ approved })=>{
+      const current=JSON.parse(approved);
+      return current.scheduleStatus!=='canceled' && occurrence(current)===occurrence(candidate);
+    });
+  }
+  // Only the trusted-feed worker can call this. Form submissions never carry a feed key.
+  async function publishFeed(sourceKey, input, metadata) {
+    if (!/^feed:[a-f0-9]{64}$/.test(sourceKey)) throw new Error('Invalid feed key.');
+    const { feed,image,imageAlt,imageCredit,imageSource,venueGroup }=metadata;
+    const draft={ ...calendarFields.parse(input),feed,image,imageAlt,imageCredit,imageSource,venueGroup,imageRights:false };
+    const approved=calendarPublic(draft,null);
+    const fingerprint=digest(JSON.stringify(draft));
+    return db.transaction(async()=>{
+      const stored=await byKey.get(sourceKey);
+      const previous=stored && data(stored);
+      // Manual withdrawals, edits and decisions always take precedence.
+      if (previous && (previous.reviewed_by || previous.category!=='calendar' ||
+        previous.state==='declined' || previous.state==='withdrawn' && !previous.draft.missingSince ||
+        previous.state==='pending' && (previous.approved || previous.image_id && previous.draft.imageRights))) return false;
+      if (previous?.state==='approved' && previous.draft.sourceFingerprint===fingerprint && !previous.draft.missingSince) return false;
+      const id=previous?.id || randomUUID();
+      if (await duplicate(id,approved)) return false;
+      const now=Date.now();
+      const body=JSON.stringify({ ...draft,sourceFingerprint:fingerprint });
+      if (!previous) await insert.run(id,sourceKey,'calendar',body,null,now,now);
+      await db.prepare(`UPDATE editorial_records SET draft=?,approved=?,state='approved',
+        revision=revision+1,updated_at=?,approved_image_id=NULL WHERE id=?`).run(body,JSON.stringify(approved),now,id);
+      await audit.run(id,'worker','source_published',feed,now);
+      return true;
+    });
+  }
+  // A short/failed fetch must never erase a whole calendar. Only reconcile
+  // healthy feeds, and allow a full day for a temporarily missing item to return.
+  async function reconcileFeed(feed, keys, when) {
+    return db.transaction(async()=>{
+      const rows=await db.prepare(`SELECT id,draft,source_key FROM editorial_records
+        WHERE state='approved' AND category='calendar' AND reviewed_by IS NULL`).all();
+      let removed=0;
+      for (const row of rows) {
+        const draft=JSON.parse(row.draft);
+        if (draft.feed!==feed || keys.has(row.source_key) || expired(draft,denverTime(when))) continue;
+        if (!draft.missingSince) {
+          await db.prepare('UPDATE editorial_records SET draft=? WHERE id=?')
+            .run(JSON.stringify({...draft,missingSince:when.valueOf()}),row.id);
+        } else if (when.valueOf()-draft.missingSince>=86_400_000) {
+          await db.prepare("UPDATE editorial_records SET approved=NULL,state='withdrawn',updated_at=?,revision=revision+1 WHERE id=?")
+            .run(Date.now(),row.id);
+          await audit.run(row.id,'worker','source_removed',feed,Date.now());
+          removed++;
+        }
+      }
+      return removed;
     });
   }
   async function attach(id, revision, file, alt, credit, { source = '' } = {}) {
@@ -145,12 +212,10 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
             if (related.id === id || amended.kind !== 'opening' || related.approved?.kind !== 'exhibition' ||
               related.approved.city !== amended.city) throw new IntakeError(422, 'Choose a published exhibition in the same city.');
           }
-          const visible = await db.prepare("SELECT id,approved FROM editorial_records WHERE category='calendar' AND approved IS NOT NULL AND id<>?").all(id);
-          const key = row => [row.city,row.kind,row.title.toLowerCase(),row.venue.toLowerCase(),row.startDate,row.startTime].join('|');
-          if (amended.scheduleStatus!=='canceled' && visible.some(row=>{
-            const current=JSON.parse(row.approved);
-            return current.scheduleStatus!=='canceled' && key(current)===key(amended);
-          })) {
+          if (!amended.feed && amended.hours && (amended.kind!=='exhibition' || amended.startTime || amended.endTime)) {
+            throw new IntakeError(422,'Use visiting hours only for exhibitions without fixed times.');
+          }
+          if (await duplicate(id,amended)) {
             throw new IntakeError(409,'This occurrence already has a published listing.');
           }
           approved = calendarPublic(amended,record.image_id);
@@ -208,14 +273,17 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
     const when = denverTime(now);
     const rows = await readCalendar();
     const all = rows.map(row => ({ ...JSON.parse(row.approved),id:row.id }));
-    const week = all.filter(row => startsThisWeek(row,day,offsetDate(day,count-1)) &&
+    const end=offsetDate(day,count-1),through=offsetDate(day,366);
+    const upcoming = all.filter(row => row.image && row.imageAlt && row.admission && row.address &&
+      (row.hours || row.startTime) && startsThisWeek(row,day,through) &&
       !expired(row,when) && !['canceled','postponed'].includes(row.scheduleStatus)).sort(compare);
-    return { day, end:offsetDate(day,count-1), week, all:all.map(row=>({ ...row, ended:expired(row,when) })) };
+    const week=upcoming.filter(row=>startsThisWeek(row,day,end));
+    return { day, end, through, week, upcoming, all:all.map(row=>({ ...row, ended:expired(row,when) })) };
   }
-  async function reviewQueue() {
+  async function reviewQueue({limit=300,offset=0}={}) {
     const rows = await db.prepare(`SELECT r.*,s.state AS payment_state,s.amount_minor AS payment_amount
       FROM editorial_records r LEFT JOIN editorial_slots s ON s.record_id=r.id
-      ORDER BY CASE WHEN r.state='pending' THEN 0 ELSE 1 END,r.updated_at DESC LIMIT 300`).all();
+      ORDER BY CASE WHEN r.state='pending' THEN 0 ELSE 1 END,r.updated_at DESC,r.id LIMIT ? OFFSET ?`).all(limit,offset);
     return rows.map(data);
   }
   async function publicPhoto(res,id) {
@@ -225,5 +293,5 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
     if (!allowed) throw new IntakeError(404, 'Photo not found.');
     await imageResponse(res,id);
   }
-  return { db, submit, upsertCandidate, attach, get, decide, calendar, invalidateCalendar, reviewQueue, publicPhoto, imageResponse, canManage };
+  return { db, submit, upsertCandidate, publishFeed, reconcileFeed, attach, get, decide, calendar, invalidateCalendar, reviewQueue, publicPhoto, imageResponse, canManage };
 }

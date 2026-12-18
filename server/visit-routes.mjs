@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import express from 'express';
 import { z } from 'zod';
@@ -10,7 +9,6 @@ import { installArtStripe } from './art-stripe.mjs';
 import { authResult, visitorIdentity } from './visit-account.mjs';
 import { itineraryCity, itineraryStart } from './itinerary.mjs';
 
-const schema = new URL('./schema/004-mobile-visit.sql', import.meta.url);
 const uuid = z.uuid();
 const short = z.string().trim().max(120);
 const note = z.string().trim().min(1).max(1000);
@@ -34,6 +32,15 @@ const route = z.object({
 const preference = z.object({
   version: z.number().int().nonnegative(), state: z.object({
     decisions: z.record(z.string().max(260), z.enum(['saved','passed'])).default({}),
+    following:z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(100).optional(),
+    profile:z.object({
+      name:short, city:itineraryCity, interests:z.array(z.enum(['Gallery','Experience','Dining','Lodging','Event','Exhibition','Artwork'])).max(7),
+    }).optional(),
+    trips:z.array(z.object({
+      id:uuid,name:short.min(1),stops:z.array(z.object({
+        day:z.iso.date(),href:z.string().max(260).regex(/^\/(taos|santa-fe)\/(whats-on|galleries|experiences|food|lodging)\/[a-z0-9-]+$/i),
+      })).max(60),
+    })).max(24).optional(),
     plans: z.array(z.object({
       id: uuid, name: short, input: z.object({
         date:z.iso.date(), startTime:z.string().max(5), start:itineraryStart, city:itineraryCity.optional(),
@@ -45,6 +52,8 @@ const preference = z.object({
 const work = z.object({
   title: short.min(1), artist: short.default(''), medium: short.default(''), size: short.default(''),
   year: z.string().trim().max(12).default(''), notes: z.string().max(1000).default(''),
+  acquired:z.union([z.iso.date(),z.literal('')]).optional(), provenance:short.optional(),
+  cost:z.number().int().nonnegative().max(1_000_000_000).nullable().optional(),
   alt: short.default(''), photoIds: z.array(uuid).max(8).default([]),
   visibility: z.enum(['private','public','sale']).default('private'),
   price: money.nullable().default(null), clearance: z.boolean().default(false),
@@ -80,13 +89,12 @@ function sandboxPayment(value) {
 }
 
 function projectWork(row, owner) {
-  const { notes, clearance, ...body } = JSON.parse(row.body);
+  const { notes, clearance, acquired, provenance, cost, ...body } = JSON.parse(row.body);
   return { ...body, id:row.id, visibility:row.visibility, mine: row.owner_id === owner,
-    ...(row.owner_id === owner ? { notes, clearance } : {}) };
+    ...(row.owner_id === owner ? { notes, clearance, acquired, provenance, cost } : {}) };
 }
 
 export function installVisit({ api, app, db, config, media, requireRate, onInventoryChange, auth = visitorIdentity(config) }) {
-  if (db.sqlite) db.sqlite.exec(readFileSync(schema,'utf8'));
   const router = express.Router();
   api.use('/visit-app', router);
 
@@ -132,6 +140,7 @@ export function installVisit({ api, app, db, config, media, requireRate, onInven
     res.json(row ? { version:row.version,state:JSON.parse(row.data) } : { version:0,state:{ decisions:{},plans:[] } });
   });
   router.put('/state',member, async (req,res) => {
+    if (req.body?.viewer && req.body.viewer!==res.locals.visitor.id) throw new IntakeError(401,'Your sign-in has changed. Reload this page.');
     const {version,state} = preference.parse(req.body);
     if (Object.keys(state.decisions).length > 400) throw new IntakeError(422,'Remove older choices before saving more.');
     const {id} = res.locals.visitor;
@@ -198,7 +207,12 @@ export function installVisit({ api, app, db, config, media, requireRate, onInven
     const mine = await db.prepare('SELECT id,owner_id,body,visibility FROM visit_works WHERE owner_id=? ORDER BY updated_at DESC LIMIT 120').all(owner);
     const others = await db.prepare(`SELECT id,owner_id,body,visibility FROM visit_works
       WHERE owner_id<>? AND visibility IN ('public','sale') ORDER BY updated_at DESC LIMIT 100`).all(owner);
-    res.json({ mine:mine.map(row=>projectWork(row,owner)), others:others.map(row=>projectWork(row,owner)) });
+    // A public collection gets a stable pseudonym. Never expose an auth ID, email or private profile.
+    const shared=others.map(row=>({
+      ...projectWork(row,owner),
+      collector:createHmac('sha256',config.mailKey).update('collector:'+row.owner_id).digest('hex').slice(0,24),
+    }));
+    res.json({ mine:mine.map(row=>projectWork(row,owner)),others:shared });
   });
   router.put('/works/:id', member, async (req,res) => {
     const id = uuid.parse(req.params.id);
@@ -325,7 +339,8 @@ export function installVisit({ api, app, db, config, media, requireRate, onInven
       } else if (input.action==='received' && row.state==='paid' && !buyer) {
         const item = await db.prepare('SELECT body FROM visit_works WHERE id=? AND owner_id=?').get(row.work_id,row.seller_id);
         if (!item) conflict();
-        const body = { ...JSON.parse(item.body), visibility:'private', price:null, notes:'', clearance:false };
+        const body = { ...JSON.parse(item.body), visibility:'private', price:null, notes:'', clearance:false,
+          acquired:new Date(now).toISOString().slice(0,10), provenance:'ArtSouthwest test marketplace', cost:price };
         await db.prepare("UPDATE visit_works SET owner_id=?, visibility='private', body=?, updated_at=? WHERE id=?")
           .run(row.buyer_id,JSON.stringify(body),now,row.work_id);
         await db.prepare("UPDATE visit_offers SET state='declined',updated_at=? WHERE work_id=? AND id<>? AND state IN ('open','countered')")

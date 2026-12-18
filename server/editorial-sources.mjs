@@ -1,6 +1,7 @@
 import { MAX_BYTES } from '../shared/intake.mjs';
 import { digest } from './security.mjs';
-import { calendarFields, denverTime, httpsUrl, offsetDate, startsThisWeek } from '../shared/editorial.mjs';
+import { calendarFields, denverTime, expired, httpsUrl, offsetDate, startsThisWeek } from '../shared/editorial.mjs';
+import { officialSource, sourcePath, venueListing } from './editorial-venues.mjs';
 
 const maxSourceBytes = 2_000_000;
 const strip = value => String(value || '').replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|amp|quot|lt|gt);/g, match =>
@@ -19,6 +20,15 @@ function clock(value, zone) {
     return denverTime(new Date(value)).split('T');
   }
   return ['',''];
+}
+function structuredEvents(body) {
+  const chunks=[];
+  try { chunks.push(JSON.parse(body)); } catch {
+    for (const tag of body.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+      try { chunks.push(JSON.parse(tag[1])); } catch {}
+    }
+  }
+  return chunks.flatMap(events);
 }
 function events(value) {
   if (Array.isArray(value)) return value.flatMap(events);
@@ -116,10 +126,17 @@ function organizerEvent(input,today,through,{source,title,venue,date,startTime})
 function taosCenter(body,input,today,through) {
   if (new URL(input.url).hostname!=='tcataos.org') return [];
   const rows=[];
-  for (const [,card] of body.matchAll(/<article\b[^>]*class="tca-card"[^>]*>([\s\S]*?)<\/article>/gi)) {
+  for (const [,attributes,card] of body.matchAll(/<article\b[^>]*class="tca-card"([^>]*)>([\s\S]*?)<\/article>/gi)) {
     const event=card.match(/<h3\s+class="tca-card__title">\s*<a\s+href="(https:\/\/tcataos\.org\/events\/[a-z0-9-]+\/)">([\s\S]*?)<\/a>/i);
     if (!event) continue;
     const venue=strip(card.match(/class="tca-card__venue">([^<]*)</i)?.[1]) || input.venue;
+    const day=attributes.match(/\bdata-day="(\d{4}-\d{2}-\d{2})"/)?.[1];
+    if (day) {
+      for (const [,label] of card.matchAll(/class="tca-slot__time">([^<]+)</gi)) {
+        rows.push(...organizerEvent(input,today,through,{source:event[1],title:strip(event[2]),venue,date:day,startTime:localClock(label)}));
+      }
+      continue;
+    }
     for (const [,date,schedule] of card.matchAll(/<time\s+class="tca-times__date"\s+datetime="(\d{4}-\d{2}-\d{2})"[^>]*>[\s\S]*?<\/time>[\s\S]*?<ul\b[^>]*>([\s\S]*?)<\/ul>/gi)) {
       for (const [,label] of schedule.matchAll(/class="tca-slot__time">([^<]+)</gi)) {
         rows.push(...organizerEvent(input,today,through,{source:event[1],title:strip(event[2]),venue,date,startTime:localClock(label)}));
@@ -130,7 +147,7 @@ function taosCenter(body,input,today,through) {
 }
 function okeeffeEvents(body,input,today,through) {
   if (new URL(input.url).hostname!=='www.okeeffemuseum.org') return [];
-  const days=Array.from({length:32},(_,index)=>offsetDate(today,index-2));
+  const days=Array.from({length:369},(_,index)=>offsetDate(today,index-2));
   const longDate=new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
   const rows=[];
   for (const [,attributes,card] of body.matchAll(/<a\b([^>]*\bclass="FlexibleGridListing-grid-item-link[^"]*"[^>]*)>([\s\S]*?)<\/a>/gi)) {
@@ -147,20 +164,18 @@ function okeeffeEvents(body,input,today,through) {
 }
 export function sourceEvents(body, input, now = new Date()) {
   const today = denverTime(now).slice(0,10);
-  const through = offsetDate(today,7);
+  const through = offsetDate(today,366);
   if (input.adapter==='harwood-exhibitions') return harwoodExhibitions(body,input,today,through);
   if (input.adapter==='taos-center') return taosCenter(body,input,today,through);
   if (input.adapter==='okeeffe-events') return okeeffeEvents(body,input,today,through);
   if (input.adapter==='site-santa-fe') return siteExhibitions(body,input,today,through);
-  const chunks = [];
-  try { chunks.push(JSON.parse(body)); } catch {
-    for (const tag of body.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-      try { chunks.push(JSON.parse(tag[1])); } catch {}
-    }
-  }
-  return chunks.flatMap(events).flatMap(candidate => {
-    const [startDate,startTime] = clock(candidate.startDate,input.timeZone);
-    const [endDate,endTime] = clock(candidate.endDate,input.timeZone);
+  return structuredEvents(body).flatMap(candidate => {
+    // Harwood's EventON embeds the current offset in future dates, even
+    // after a DST change. Keep the posted New Mexico wall-clock time.
+    const sourceClock=value=>clock(officialSource(input)?.url.startsWith('https://harwoodmuseum.org/') &&
+      typeof value==='string' ? value.replace(/-0?[67]:00$/,'') : value,input.timeZone);
+    const [startDate,startTime] = sourceClock(candidate.startDate);
+    const [endDate,endTime] = sourceClock(candidate.endDate);
     const sourceValue = candidate.url || candidate['@id'];
     if (typeof sourceValue !== 'string') return [];
     let source;
@@ -174,13 +189,16 @@ export function sourceEvents(body, input, now = new Date()) {
     const scheduleStatus = ({ EventCancelled:'canceled', EventPostponed:'postponed', EventRescheduled:'rescheduled' })[schedule] || 'scheduled';
     const parsed = calendarFields.safeParse({
       city:input.city, kind,title,venue,startDate,endDate,startTime,endTime,
-      summary:strip(candidate.description).slice(0,420),source,scheduleStatus,
+      summary:strip(candidate.description).slice(0,900),source,scheduleStatus,
     });
     if (!parsed.success) return [];
     // Unique event detail pages keep the same identity when the organizer moves the event.
     const externalId = typeof candidate.identifier === 'string' ? candidate.identifier : source;
     const key = 'feed:' + digest(new URL(input.url).origin + '|' + externalId);
-    return [{ key, info:parsed.data, inWindow:startsThisWeek(parsed.data,today,through), photo:sourcePhoto(candidate.image,input) }];
+    const offer=Array.isArray(candidate.offers)?candidate.offers[0]:candidate.offers;
+    const admission=offer?.priceCurrency==='USD' && /^\d{1,5}(\.\d\d)?$/.test(offer.price) ?
+      Number(offer.price)===0?'Free':'$'+offer.price : candidate.isAccessibleForFree===true?'Free':'';
+    return [{ key, info:{...parsed.data,admission}, inWindow:startsThisWeek(parsed.data,today,through), photo:sourcePhoto(candidate.image,input) }];
   });
 }
 
@@ -254,13 +272,111 @@ async function rankCandidates(rows, settings, fetcher) {
   }
   return [...new Map(order.map(({id,copy})=>[id,{ ...sample[Number(id)], copy:strip(copy).slice(0,420) }])).values()];
 }
+// Read facts from the organizer's event detail page when its index only gives
+// a start time. Match each performance separately, including repeat showings.
+function detailFacts(info, input, body) {
+  if (!body) return '';
+  const content=body.match(/<main\b[^>]*>([\s\S]+?)<\/main>/i)?.[1] || '';
+  const text=strip(content.split('</article>')[0].replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' '));
+  if (input.adapter==='taos-center') {
+    for (const event of structuredEvents(body)) {
+      if (event.url!==info.source) continue;
+      const [date,time]=clock(event.startDate,'America/Denver');
+      if (date!==info.startDate || time!==info.startTime) continue;
+      const [endDate,endTime]=clock(event.endDate,'America/Denver');
+      if (endDate && endTime && (endDate>date || endDate===date && endTime>time)) {
+        Object.assign(info,{endDate,endTime,endTimeUnlisted:false});
+      }
+      if (/EventCancelled$/.test(event.eventStatus)) info.scheduleStatus='canceled';
+      if (/EventPostponed$/.test(event.eventStatus)) info.scheduleStatus='postponed';
+      break;
+    }
+  }
+  if (input.adapter==='okeeffe-events') {
+    const times=text.match(/(\d{1,2}:\d\d\s*[AP]M)\s*[–-]\s*(\d{1,2}:\d\d\s*[AP]M)\s*MT\b/i);
+    if (times && localClock(times[1])===info.startTime && localClock(times[2])>info.startTime) {
+      Object.assign(info,{endTime:localClock(times[2]),endTimeUnlisted:false});
+    }
+    // The list may give only the first meeting of a multi-session workshop.
+    const sessions=[...text.matchAll(/Part \d+\s*\|\s*\w+, (\w+ \d{1,2}),/g)];
+    if (sessions.length>1) {
+      const label=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'long',day:'numeric'});
+      const date=Array.from({length:31},(_,i)=>offsetDate(info.startDate,i))
+        .find(day=>label.format(new Date(day+'T12:00:00Z'))===sessions.at(-1)[1]);
+      if (date) info.endDate=date;
+    }
+  }
+  return text;
+}
+
+async function officialListings(rows, now, fetcher) {
+  // Deduplicate requests per show, not per performance. Only known adapters
+  // on the same origin may initiate detail requests, with no redirects.
+  const links=[...new Set(rows.filter(({input,info})=>
+    ['taos-center','okeeffe-events'].includes(input.adapter) && sourcePath(input,info.source))
+    .map(({info})=>info.source))].slice(0,24);
+  const details=new Map();
+  async function readNext() {
+    while (links.length) {
+      const url=links.shift();
+      try { details.set(url,await readSource(url,fetcher)); } catch { details.set(url,null); }
+    }
+  }
+  await Promise.all([readNext(),readNext(),readNext()]);
+  return rows.map(({key,input,info})=>{
+    const detail=detailFacts(info,input,details.get(info.source));
+    return {key,input,listing:venueListing(input,info,now,detail),detailFailed:details.get(info.source)===null};
+  });
+}
+
 export async function discoverCalendar(editorial, settings, now = new Date(), fetcher = fetch) {
   const reads = await Promise.allSettled(settings.sources.map(input => sourceCandidates(input, now, fetcher)));
-  const candidates = new Map();
-  const problems = reads.flatMap((row, index) => row.status === 'rejected' || !row.value.length ? [settings.sources[index].url] : []);
-  for (const result of reads) {
-    if (result.status === 'fulfilled') for (const row of result.value) candidates.set(row.key,row);
+  const candidates = new Map(), trusted=new Map(), observed=new Map();
+  const problems=new Set();
+  const when=denverTime(now);
+  const existing=await editorial.db.prepare(`SELECT source_key,state,draft FROM editorial_records
+    WHERE category='calendar' AND source_key LIKE 'feed:%' AND reviewed_by IS NULL`).all();
+  const known=new Map(existing.map(row=>[row.source_key,row]));
+  for (const [i,result] of reads.entries()) {
+    const input=settings.sources[i];
+    if (result.status==='rejected' || !result.value.length) { problems.add(input.url); continue; }
+    const official=officialSource(input);
+    if (official) observed.set(input.url,new Set());
+    for (const row of result.value) {
+      if (!official) {
+        // An unrecognized adapter cannot overwrite a prior official observation.
+        if (!known.get(row.key) || !JSON.parse(known.get(row.key).draft).feed) candidates.set(row.key,row);
+        continue;
+      }
+      if (!sourcePath(official,row.info.source)) { problems.add(input.url); continue; }
+      observed.get(input.url).add(row.key);
+      if (known.has(row.key) || (row.inWindow && !expired(row.info,when) &&
+        !['canceled','postponed'].includes(row.info.scheduleStatus))) trusted.set(row.key,{ ...row,input:official });
+    }
   }
+
+  // Migrate legacy imported drafts only, retaining the original source key
+  // and dates. A form submission is excluded even if its URL is identical.
+  for (const [key,record] of known) {
+    if (record.state!=='pending' || trusted.has(key)) continue;
+    const parsed=calendarFields.safeParse(JSON.parse(record.draft));
+    if (!parsed.success || !expired(parsed.data,when)) continue;
+    const input=settings.sources.find(source=>sourcePath(source,parsed.data.source));
+    if (input) trusted.set(key,{key,input,info:parsed.data});
+  }
+  let published=0,removed=0,skipped=0;
+  for (const {key,input,listing,detailFailed} of await officialListings([...trusted.values()],now,fetcher)) {
+    if (!listing) { skipped++; problems.add(input.url); continue; }
+    if (detailFailed) {
+      problems.add(input.url);
+      if (known.get(key)?.state==='approved') continue;
+    }
+    if (await editorial.publishFeed(key,listing.info,listing.metadata)) published++;
+  }
+  for (const [feed,keys] of observed) {
+    if (keys.size && !problems.has(feed)) removed+=await editorial.reconcileFeed(feed,keys,now);
+  }
+  if (published || removed) editorial.invalidateCalendar();
   const checked = [];
   const newCandidates = [];
   for (const row of candidates.values()) {
@@ -286,5 +402,6 @@ export async function discoverCalendar(editorial, settings, now = new Date(), fe
       await editorial.attach(record.id,record.revision,await readSource(photo,fetcher,true),info.title,imageCredit || '', { source:photo });
     } catch {}
   }
-  return { mode:usedModel ? 'ai' : 'source order', scanned:candidates.size, changed, sourcesNeedingAttention:problems };
+  return { mode:usedModel?'ai':observed.size?'official feeds':'source order', scanned:candidates.size+trusted.size,
+    changed:changed+published+removed,published,removed,skipped,sourcesNeedingAttention:[...problems] };
 }
