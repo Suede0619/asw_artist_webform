@@ -98,13 +98,19 @@ export function installEditorial({ app, api, editorial, config, reviewer, requir
     api.post('/review/editorial/refresh',reviewer,validateRate(requireRate,'editorial-refresh',4),async (_req,res)=>{
       const result=await discoverCalendar(editorial,settings);
       onEditorialChange?.();
+      // Retain only the latest manual report, separate from the daily lease.
+      const stamp=Date.now();
+      await editorial.db.prepare(`INSERT INTO editorial_jobs(name,token,lease_until,completed_at,result)
+        VALUES('calendar:manual','manual',?,?,?) ON CONFLICT(name) DO UPDATE SET
+        lease_until=excluded.lease_until,completed_at=excluded.completed_at,result=excluded.result
+        WHERE editorial_jobs.completed_at<=excluded.completed_at`).run(stamp,stamp,JSON.stringify(result));
       res.json(result);
     });
     api.get('/review/editorial',reviewer,async (req,res)=>{
       const page=z.coerce.number().int().min(1).max(10000).default(1).parse(req.query.page);
       const size=300;
       const rows=await editorial.reviewQueue({limit:size+1,offset:(page-1)*size});
-      const jobs=await editorial.db.prepare('SELECT name,completed_at,result FROM editorial_jobs ORDER BY lease_until DESC LIMIT 5').all();
+      const jobs=await editorial.db.prepare('SELECT name,completed_at,result FROM editorial_jobs ORDER BY COALESCE(completed_at,lease_until) DESC LIMIT 5').all();
       const now=denverTime(),today=now.slice(0,10);
       const next=Array.from({ length:7 },(_,i)=>offsetDate(today,i)).find(isIssueDate);
       res.json({ page,hasMore:rows.length>size,records:rows.slice(0,size),today,now,

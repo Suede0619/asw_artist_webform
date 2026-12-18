@@ -47,7 +47,8 @@ export function PatronDesk({ refreshKey }) {
           <h3>Patron access</h3>
           <p>{data.signInAvailable?'Sign-in configured':'Device-only planning'} · {data.voicePlannerAI?'Spark model configured':'Spark uses catalog suggestions'}</p>
           {catalogOrigin && <div className="actions">
-            {[['/saved','Overview'],['/saved#itineraries','My Itineraries'],['/saved#collection','My Collection'],
+            {[['/saved','Overview'],['/saved#saved','Saved'],['/saved#itineraries','My Itineraries'],
+              ['/saved#collection','My Collection'],['/saved#account','Account'],
               ['/discover','Spark'],['/discover?tab=lineup','Lineup']].map(([path,title]) =>
               <a className="button secondary" key={path} href={new URL(path,catalogOrigin).href} target="_blank" rel="noreferrer">{title}</a>)}
           </div>}
