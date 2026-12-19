@@ -43,6 +43,23 @@ function editorialSettings(env) {
     calendarJobs:env.EDITORIAL_CALENDAR_JOBS===undefined ? env.NODE_ENV==='production' : env.EDITORIAL_CALENDAR_JOBS==='1' };
 }
 
+// A partial gateway setup must never send a Neon token or a visitor's request
+// to another provider. Keep the catalog planner available during key rotation.
+function sparkSettings(env) {
+  const base = env.NEON_AI_GATEWAY_BASE_URL?.trim().replace(/\/$/, '');
+  const token = env.NEON_AI_GATEWAY_TOKEN?.trim();
+  if (base || token) {
+    if (!/^https:\/\/br-[a-z0-9-]+\.ai\.c-\d+\.[a-z0-9-]+\.aws\.neon\.tech$/.test(base) ||
+        !token?.startsWith('nt_')) return { itineraryKey: '' };
+    return { itineraryKey: token, itineraryGateway: base, itineraryModel: 'gpt-6-luna' };
+  }
+  const key = env.ITINERARY_OPENAI_API_KEY?.trim() || '';
+  return {
+    itineraryKey: key.startsWith('nt_') ? '' : key,
+    itineraryModel: env.ITINERARY_OPENAI_MODEL || 'gpt-4o-mini',
+  };
+}
+
 export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
   const mailDisabled = env.MAIL_DISABLED === '1';
@@ -127,8 +144,7 @@ export function loadConfig(env = process.env) {
     catalogOrigin: env.CATALOG_ORIGIN || (production ? 'https://artsouthwest.com' : publicUrl.origin),
     catalogDir: env.CATALOG_DIR ? resolve(env.CATALOG_DIR) : null,
     mapsEmbedKey: env.GOOGLE_MAPS_EMBED_KEY || '', // Public browser key restricted to Maps Embed and this catalog origin.
-    itineraryKey: env.ITINERARY_OPENAI_API_KEY || '',
-    itineraryModel: env.ITINERARY_OPENAI_MODEL || 'gpt-4o-mini',
+    ...sparkSettings(env),
     production, port, host, publicUrl: publicUrl.origin, secureCookie: publicUrl.protocol === 'https:',
     mailEnabled: !mailDisabled,
     trustProxy, dataDir, smtpUrl: env.SMTP_URL || '', mailFrom: env.MAIL_FROM || 'ArtSouthwest <preview@example.test>',

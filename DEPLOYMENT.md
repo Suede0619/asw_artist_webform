@@ -59,7 +59,14 @@ On staging, route both the artist receipt and review alert to test recipients. C
 
 GitHub holds the source and GitHub Pages serves the design prototype. The live app uses Node for image processing, sessions, review and the mail worker. A static-only deployment would cover browsing pages. [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
 
-For the itinerary, keep the optional `ITINERARY_OPENAI_API_KEY` on the server and set a project budget at the provider. The app calculates feasible routes from published venue schedules, seasonal hours and estimated travel. The model can choose among those routes. The route builder offers suggested itineraries while model access is unavailable. Test the model, unavailable stop flow and choices with the interaction designer before representing it as live AI.
+### Spark route ranking
+
+Spark first builds routes from published schedules, travel estimates and available stops. With two or more choices it can ask GPT-6 Luna for one of the supplied IDs. Only the catalog controls stops and times. The request includes the visitor's typed preference, interests, travel mode, hours and up to eight candidate routes. It omits account data and GPS fields. Keep personal information out of the preference field.
+
+1. Start on practice. Use the matching Neon branch's [AI Gateway origin and server token](https://neon.com/docs/ai-gateway/authentication). Limit the token to `ai_gateway:invoke`. Save `NEON_AI_GATEWAY_BASE_URL` (the HTTPS origin without a path) and `NEON_AI_GATEWAY_TOKEN` under the service's private [Render environment settings](https://render.com/docs/configure-environment-variables). Keep credentials out of Git, client builds and logs.
+2. Deploy that service. Open `/routes` in Taos and Santa Fe. Choose an eight-hour visit starting at 10 a.m. on an open day and request lunch. Check for `mode: "ai"` from `/api/routes`, the AI-assisted label and a lunch stop. Confirm that a one-choice route stays in catalog mode. Verify simulated quota, invalid answer and timeout cases with the server tests.
+3. After practice passes, repeat with the production branch and separate token. Monitor [Neon credits](https://neon.com/docs/ai-gateway/prepaid-credits). Each environment allows up to 60 ranking attempts per day. Provider failures and invalid choices fall back to the catalog within the request's 8.5-second model timeout.
+4. To disable ranking, remove both gateway settings and any `ITINERARY_OPENAI_API_KEY`, then deploy. Direct OpenAI remains optional when both gateway settings are absent. Never use a Neon credential in the direct OpenAI field.
 
 SQLite backups and retention scripts apply to the local SQLite source. For hosted Neon, check the plan’s restore window, schedule secured database exports, and back up the private object bucket separately before real intake volume increases. Test a restore of a record and its media together.
 
