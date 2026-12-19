@@ -9,7 +9,6 @@ export const starterTags = [
   'blue', 'red', 'green', 'day', 'night', 'animal', 'person', 'wood-fired', 'glazed', 'sagebrush',
   'mesa', 'sky', 'wood', 'stone', 'metal', 'acrylic', 'oil', 'chalk', 'watercolor', 'clay',
 ];
-export const MAX_TAGS = 24;
 export const MAX_TAG_LENGTH = 48;
 export function normalizeTag(value) {
   return value.normalize('NFC').trim().toLowerCase().replace(/\s+/gu, ' ');
@@ -22,7 +21,7 @@ const slugs = Object.keys(categoryLabels);
 // Omitted fields on an older client mean unchanged. An empty array clears the selection.
 export const artworkFields = {
   categories: z.array(z.enum(slugs)).max(slugs.length).transform(unique).optional(),
-  tags: z.array(tagSchema).max(MAX_TAGS).transform(unique).optional(),
+  tags: z.array(tagSchema).transform(unique).optional(),
 };
 const classification = z.object(artworkFields);
 export function artworkClassification(work) {

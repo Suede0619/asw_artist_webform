@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  categoryLabels, categoryNames, MAX_TAG_LENGTH, MAX_TAGS, normalizeTag, starterTags, tagSchema,
+  categoryLabels, categoryNames, MAX_TAG_LENGTH, normalizeTag, starterTags, tagSchema,
 } from '../shared/artwork-taxonomy.mjs';
 import { request } from './api.mjs';
 import './artwork-classification.css';
@@ -56,7 +56,6 @@ export function ArtworkClassification({ work, works, edit }) {
   const published = usePublishedTags(query);
   const choices = query ? [...new Set([...starterTags, ...works.flatMap(item => item.tags || []), ...published])]
     .filter(tag => tag.includes(query) && !tags.includes(tag)).slice(0, 6) : [];
-  const full = tags.length >= MAX_TAGS;
 
   function change(next) {
     setValue(next);
@@ -104,7 +103,7 @@ export function ArtworkClassification({ work, works, edit }) {
           <input ref={input} id={id} type="text" role="combobox" autoComplete="off" aria-autocomplete="list"
             aria-describedby={id + '-help'} aria-controls={id + '-matches'} aria-expanded={choices.length > 0}
             aria-activedescendant={choices[active] ? id + '-' + active : undefined}
-            placeholder="Try watercolor" maxLength={MAX_TAG_LENGTH} value={value} disabled={full}
+            placeholder="Try watercolor" maxLength={MAX_TAG_LENGTH} value={value}
             onChange={event => change(event.target.value)} onKeyDown={handleKey} onBlur={() => add(value)} />
           <ul id={id + '-matches'} role="listbox" aria-label="Suggested tags" hidden={!choices.length}>
             {choices.map((tag, index) => <li key={tag} id={id + '-' + index} role="option"
@@ -112,10 +111,10 @@ export function ArtworkClassification({ work, works, edit }) {
               onClick={() => add(tag)}>{tag}</li>)}
           </ul>
         </div>
-        <button className="button secondary" type="button" disabled={!query || full}
+        <button className="button secondary" type="button" disabled={!query}
           onMouseDown={event => event.preventDefault()} onClick={() => { add(value); input.current.focus(); }}>Add tag</button>
       </div>
-      <div role="status" className="field-hint">{full ? 'Remove a tag to add another.' : message}</div>
+      <div role="status" className="field-hint">{message}</div>
       <div className="selected-tags" aria-live="polite">
         {tags.map(tag => <button key={tag} type="button" aria-label={'Remove tag ' + tag}
           onClick={() => { change(''); edit('tags', current => current.filter(name => name !== tag)); }}>

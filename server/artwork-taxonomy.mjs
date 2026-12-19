@@ -16,12 +16,14 @@ export async function syncArtworkTaxonomy(db, appId, revision, works) {
     await db.prepare('INSERT INTO artwork_category_assignments(app_id,work_id,revision,category) VALUES ' +
       categories.map(() => '(?,?,?,?)').join(',')).run(...categories.flat());
   }
-  if (tags.length) {
-    const names = [...new Set(tags.map(row => row[3]))];
+  // Keep parameter counts bounded for both databases, even with long tag lists.
+  for (let start = 0; start < tags.length; start += 500) {
+    const batch = tags.slice(start, start + 500);
+    const names = [...new Set(batch.map(row => row[3]))];
     await db.prepare('INSERT INTO artwork_tags(tag) VALUES ' +
       names.map(() => '(?)').join(',') + ' ON CONFLICT(tag) DO NOTHING').run(...names);
     await db.prepare('INSERT INTO artwork_tag_assignments(app_id,work_id,revision,tag) VALUES ' +
-      tags.map(() => '(?,?,?,?)').join(',')).run(...tags.flat());
+      batch.map(() => '(?,?,?,?)').join(',')).run(...batch.flat());
   }
 }
 

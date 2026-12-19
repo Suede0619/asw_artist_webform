@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import { emptyWork, POLICY_VERSION } from '../shared/intake.mjs';
-import { categoryLabels, starterTags, MAX_TAGS } from '../shared/artwork-taxonomy.mjs';
+import { categoryLabels, starterTags } from '../shared/artwork-taxonomy.mjs';
 import { createApp } from '../server/app.mjs';
 import { createPublicationFeed } from '../server/publications.mjs';
 import { loadConfig } from '../server/config.mjs';
@@ -98,11 +98,15 @@ test('artwork categories and tags are validated, normalized and private until pu
     { revision: version, draft: { ...draft, works: [work] } }, artistHeader({ id }));
   const work = emptyWork(randomUUID());
   for (const invalid of [{ categories: ['blue'] }, { tags: [1] }, { tags: [''] }, { tags: ['<script>'] },
-    { tags: ['x'.repeat(49)] }, { tags: Array.from({ length: MAX_TAGS + 1 }, (_, i) => 'tag' + i) }]) {
+    { tags: ['x'.repeat(49)] }]) {
     assert.equal((await submit({ ...work, ...invalid })).status, 400);
   }
+  const manyTags = Array.from({ length: 520 }, (_, i) => 'custom tag ' + i);
+  const many = await submit({ ...work, tags: manyTags });
+  assert.equal(many.status, 200);
+  assert.deepEqual((await artist('/application')).content.draft.works[0].tags, manyTags);
   const saved = await submit({ ...work, categories: ['landscape','landscape','photography'],
-    tags: ['Watercolor', ' watercolor ', '  Prickly    Pear ', 'CAFE\u0301', 'café'] });
+    tags: ['Watercolor', ' watercolor ', '  Prickly    Pear ', 'CAFE\u0301', 'café'] }, many.content.revision);
   assert.equal(saved.status, 200);
   const check = async () => (await artist('/application')).content.draft.works[0];
   assert.deepEqual((await check()).categories, ['landscape','photography']);
