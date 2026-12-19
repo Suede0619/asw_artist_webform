@@ -5,6 +5,8 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { z } from 'zod';
+import { normalizeTag, MAX_TAG_LENGTH } from '../shared/artwork-taxonomy.mjs';
+import { suggestTags } from './artwork-taxonomy.mjs';
 import { callbackSchema, campaignId, cleanEmail, MAX_BYTES, reportSchema, reviewerActionSchema, revisionSchema, saveSchema } from '../shared/intake.mjs';
 import { createStore } from './store.mjs';
 import { parsePublication } from './publications.mjs';
@@ -167,6 +169,11 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
   });
 
   api.get('/application', async (req, res) => res.json(await intake.view(await intake.get(await artistId(req)))));
+  api.get('/application/tags', async (req, res) => {
+    await artistId(req);
+    const query = z.string().max(MAX_TAG_LENGTH).transform(normalizeTag).parse(req.query.q ?? '');
+    res.json(await suggestTags(db, query));
+  });
   api.post('/application', async (req, res) => {
     const current = await authenticate('artist_sessions', ARTIST_COOKIE, req);
     if (current) return res.json(await intake.view(await intake.get(current.app_id)));

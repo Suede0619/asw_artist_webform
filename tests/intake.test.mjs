@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import { emptyWork, POLICY_VERSION } from '../shared/intake.mjs';
+import { categoryLabels, starterTags, MAX_TAGS } from '../shared/artwork-taxonomy.mjs';
 import { createApp } from '../server/app.mjs';
 import { createPublicationFeed } from '../server/publications.mjs';
 import { loadConfig } from '../server/config.mjs';
@@ -84,6 +85,40 @@ function sampleWork(index, image) {
     height: '12', width: '17', units: 'in', price: '120.50', availability: 'available', rights: true, seller: 'artist',
     restrictions: 'Private test instructions.', images: [image] };
 }
+
+test('artwork categories and tags are validated, normalized and private until published', async t => {
+  const app = await setup(t);
+  const artist = app.client();
+  const { id, draft, revision } = (await artist('/application', 'POST', {})).content;
+  assert.deepEqual(app.db.prepare('SELECT slug,label FROM artwork_categories ORDER BY position').all()
+    .map(row => [row.slug, row.label]), Object.entries(categoryLabels));
+  assert.deepEqual((await artist('/application/tags')).content, starterTags);
+  assert.equal((await app.client()('/application/tags')).status, 401);
+  const submit = (work, version = revision) => artist('/application', 'PUT',
+    { revision: version, draft: { ...draft, works: [work] } }, artistHeader({ id }));
+  const work = emptyWork(randomUUID());
+  for (const invalid of [{ categories: ['blue'] }, { tags: [1] }, { tags: [''] }, { tags: ['<script>'] },
+    { tags: ['x'.repeat(49)] }, { tags: Array.from({ length: MAX_TAGS + 1 }, (_, i) => 'tag' + i) }]) {
+    assert.equal((await submit({ ...work, ...invalid })).status, 400);
+  }
+  const saved = await submit({ ...work, categories: ['landscape','landscape','photography'],
+    tags: ['Watercolor', ' watercolor ', '  Prickly    Pear ', 'CAFE\u0301', 'café'] });
+  assert.equal(saved.status, 200);
+  const check = async () => (await artist('/application')).content.draft.works[0];
+  assert.deepEqual((await check()).categories, ['landscape','photography']);
+  assert.deepEqual((await check()).tags, ['watercolor', 'prickly pear', 'café']);
+  assert.deepEqual((await artist('/application/tags?q=prickly')).content, []);
+  assert.equal(app.db.prepare('SELECT count(*) AS n FROM artwork_tags').get().n, starterTags.length);
+  const legacy = { ...work, title: 'Updated title' };
+  delete legacy.tags;
+  delete legacy.categories;
+  const edited = await submit(legacy, saved.content.revision);
+  assert.deepEqual((await check()).tags, ['watercolor', 'prickly pear', 'café']);
+  assert.deepEqual((await check()).categories, ['landscape','photography']);
+  assert.equal((await submit(work, edited.content.revision)).status, 200);
+  assert.deepEqual((await check()).categories, []);
+  assert.deepEqual((await check()).tags, []);
+});
 
 test('a temporary review password works only with the configured team link', async (t) => {
   const teamKey = 'x'.repeat(43);
@@ -175,6 +210,8 @@ test('legacy submissions retain their original terms through publication but req
   for (let i = 0; i < 3; i++) {
     const work = sampleWork(i, await upload('work'));
     delete work.commissionAckVersion;
+    delete work.tags;
+    delete work.categories;
     draft.works.push(work);
   }
   draft.permissions = { review: true, publicUse: true, commission: true, limitations: '' };
@@ -269,6 +306,9 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
     draft.works.push({ ...sampleWork(i, await upload('work')), commissionAckVersion: POLICY_VERSION });
   }
   Object.assign(draft.works[0],{seller:'gallery',galleryName:'Fictional Gallery',galleryContact:'Private gallery contact.'});
+  draft.works[0].categories = ['landscape', 'abstraction'];
+  draft.works[0].tags = ['Oil', 'Sunset', 'sunset'];
+  draft.works[1].tags = ['Sagebrush'];
   draft.permissions = { review: true, publicUse: false, commission: true, limitations: '' };
   draft.step = 'review';
   const saved = await artist('/application', 'PUT', { revision: record.revision, draft }, headers);
@@ -337,6 +377,8 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal((await staff('/review/login', 'POST', { password: app.config.reviewerPassword })).status, 200);
   const row = (await staff('/review')).content.applications.find(item => item.id === record.id);
   assert.equal(row.portrait_id, portrait.id);
+  assert.deepEqual((await sameArtist('/application/tags?q=sunset')).content, []);
+  assert.equal(app.db.prepare('SELECT count(*) AS n FROM artwork_category_assignments').get().n, 0);
   const previewPath = '/review/assets/' + row.portrait_id;
   assert.equal((await sameArtist(previewPath)).status, 401);
   const preview = await staff(previewPath);
@@ -385,6 +427,12 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(catalog.artists[0].works[0].images[0].credit, 'Fictional photo credit');
   assert.equal(catalog.artists[0].works[0].seller, 'gallery');
   assert.equal(catalog.artists[0].works[0].galleryName, 'Fictional Gallery');
+  assert.deepEqual(catalog.artists[0].works[0].categories, ['landscape', 'abstraction']);
+  assert.deepEqual(catalog.artists[0].works[0].tags, ['oil', 'sunset']);
+  assert.deepEqual(catalog.artists[0].works[1].tags, ['sagebrush']);
+  assert.deepEqual((await sameArtist('/application/tags?q=SunS')).content, ['sunset']);
+  assert.equal(app.db.prepare('SELECT count(*) AS n FROM artwork_category_assignments WHERE app_id=? AND work_id=? AND revision=?')
+    .get(record.id, draft.works[0].id, published.revision).n, 2);
   assert.doesNotMatch(JSON.stringify(catalog), /Private gallery contact/);
   assert.doesNotMatch(JSON.stringify(catalog), /commissionAckVersion|policyVersion|policy_version/);
   assert.ok(!JSON.stringify(catalog).includes(POLICY_VERSION));
@@ -401,11 +449,18 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(retryRevision.content.revision, opened.content.revision);
   const revisedDraft = opened.content.draft;
   revisedDraft.works[0].price = '170.50';
+  revisedDraft.works[0].categories = ['ceramics'];
+  revisedDraft.works[0].tags = ['Raku'];
   const changedPrice = await sameArtist('/application', 'PUT', { revision: opened.content.revision, draft: revisedDraft }, headers);
   const submittedRevision = await sameArtist('/application/submit', 'POST', { revision: changedPrice.content.revision }, headers);
   assert.equal(submittedRevision.status, 200);
   assert.equal((await other('/catalog')).content.artists[0].works[0].price.amountMinor, 12050);
+  assert.deepEqual((await sameArtist('/application/tags?q=raku')).content, []);
+  assert.deepEqual((await other('/catalog')).content.artists[0].works[0].tags, ['oil', 'sunset']);
   assert.equal((await publish(submittedRevision.content.revision)).status, 200);
+  assert.deepEqual((await sameArtist('/application/tags?q=sunset')).content, []);
+  assert.deepEqual((await sameArtist('/application/tags?q=raku')).content, ['raku']);
+  assert.deepEqual((await other('/catalog')).content.artists[0].works[0].categories, ['ceramics']);
   assert.equal((await other('/catalog')).content.artists[0].works[0].price.amountMinor, 17050);
 
   const backup = join(app.folder, 'restore-check');
@@ -426,9 +481,12 @@ test('draft, email resume, media isolation, versioning, publication, sale, withd
   assert.equal(app.db.prepare('SELECT count(*) AS n FROM reports WHERE kind=\'sale\'').get().n, 1);
   assert.equal((await other('/catalog')).content.artists[0].works.length, 2);
   assert.equal((await other('/catalog/media/' + firstWork.images[0].id)).status, 404);
+  assert.deepEqual((await sameArtist('/application/tags?q=raku')).content, []);
+  assert.equal(app.db.prepare('SELECT count(*) AS n FROM artwork_category_assignments').get().n, 0);
   assert.equal((await sameArtist('/application/report', 'POST', { key: randomUUID(), kind: 'withdrawal' }, headers)).status, 200);
   assert.deepEqual((await other('/catalog')).content.artists, []);
   assert.equal((await other('/catalog/media/' + portrait.id)).status, 404);
+  assert.equal(app.db.prepare('SELECT count(*) AS n FROM artwork_tag_assignments').get().n, 0);
   const future = Date.now() + 35 * DAY;
   assert.equal((await retain(app.folder, { now: future })).applications, 2);
   assert.equal(app.db.prepare('SELECT count(*) AS n FROM applications').get().n, 2);

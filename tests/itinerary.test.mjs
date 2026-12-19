@@ -21,9 +21,19 @@ test('published hours, seasonal schedules and a starting landmark constrain ever
   const monday=await planItinerary(request({date:'2026-11-30'}),{}, {now});
   assert.ok(monday.stops.every(stop=>!['harwood','fechin','couse-sharp'].includes(stop.id)));
   const holiday=await planItinerary(request({date:'2026-11-26'}),{}, {now});
-  assert.deepEqual(holiday.stops.map(stop=>stop.id),['historic-plaza']);
+  assert.deepEqual(holiday.stops,[]);
+  assert.match(holiday.note,/No matching stops fit/);
   await assert.rejects(planItinerary(request({date:'2026-11-25',startTime:'08:00'}),{},
     {now:new Date('2026-11-25T17:00:00Z')}),{status:422});
+});
+
+test('Taos Plaza is an optional origin only, while named galleries on the plaza remain eligible',async()=>{
+  assert.equal(request({}).start,'ledoux');
+  const route=await planItinerary(request({start:'plaza',interests:['experiences','galleries'],
+    priority:['historic-plaza','r-c-gorman-navajo-gallery-taos']}),{}, {now});
+  assert.equal(route.origin,'Taos Plaza, Taos, NM');
+  assert.ok(route.stops.some(stop=>stop.id==='r-c-gorman-navajo-gallery-taos'));
+  assert.ok(!route.stops.some(stop=>stop.id==='historic-plaza' || stop.name==='Taos Plaza'));
 });
 
 test('a swap retains the other stops and the model can only choose an application-generated route',async()=>{
@@ -105,7 +115,7 @@ test('all six choices have independent effects and the old scalar remains option
     const {stops}=await plan([choice]);
     assert.ok(stops.length,choice);
     assert.ok(stops.every(stop=>choice==='art' ? ['galleries','experiences'].includes(stop.kind) : stop.kind===choice));
-    assert.ok(stops.every(stop=>stop.id==='historic-plaza' || stop.href.startsWith('/taos/')));
+    assert.ok(stops.every(stop=>stop.href.startsWith('/taos/')));
   }
   const all=await plan(choices);
   assert.ok(all.stops.some(stop=>stop.id===event.id));

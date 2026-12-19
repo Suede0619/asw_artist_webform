@@ -6,6 +6,9 @@ import { openDatabase } from './database.mjs';
 export function createStore(config) {
   const postgres = Boolean(config.databaseUrl);
   const sqlite = postgres ? null : openDatabase(config.dataDir);
+  if (sqlite) {
+    sqlite.exec(readFileSync(new URL('./schema/012-artwork-taxonomy.sql', import.meta.url), 'utf8'));
+  }
   if (sqlite && config.mobileVisit) {
     sqlite.exec(readFileSync(new URL('./schema/004-mobile-visit.sql',import.meta.url),'utf8'));
   }

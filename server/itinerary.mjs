@@ -23,7 +23,7 @@ const landmark = {
   'sf-okeeffe':'Georgia O’Keeffe Museum, Santa Fe, NM',
   'sf-site':'SITE SANTA FE, Santa Fe, NM',
 };
-const taosStarts=['plaza','ledoux','fechin'];
+const taosStarts=['ledoux','plaza','fechin'];
 const santaFeStarts=['sf-plaza','sf-okeeffe','sf-site'];
 export const itineraryCity=z.enum(['taos','santa-fe']);
 export const itineraryStart=z.enum([...taosStarts,...santaFeStarts]);
@@ -61,7 +61,7 @@ export const itineraryRequest = z.object({
       ctx.addIssue({code:'custom',path:['location'],message:'Choose a location in the selected city.'});
     }
   }
-}).transform(input=>({...input,start:input.start || (input.city==='santa-fe'?'sf-plaza':'plaza')}));
+}).transform(input=>({...input,start:input.start || (input.city==='santa-fe'?santaFeStarts:taosStarts)[0]}));
 
 const localTime = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -116,9 +116,6 @@ const stops = [
   { id: 'lamberts', name: 'Lambert’s of Taos', street: '123 Bent St', source: 'https://www.lambertsoftaos.com/',
     duration: 60, kind:'food', meal:'dinner', slug:'lamberts-of-taos', reason: 'Finish with dinner on Bent Street when the restaurant is serving.',
     hours: () => [[0, 1, 4, 5, 6], 1020, 1200], condition: 'Check dinner reservations before going.' },
-  { id: 'historic-plaza', name: 'Taos Plaza', street: 'Taos Plaza', source: 'https://taos.org/explore/landmarks/taos-plaza-downtown/',
-    duration: 25, kind:'experiences', history:true, reason: 'Walk through the historic square and see the surrounding adobe buildings.',
-    hours: () => [allDays, 480, 1080], outdoor: true },
 ];
 
 

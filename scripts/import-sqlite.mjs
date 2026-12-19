@@ -6,6 +6,7 @@ import { loadConfig } from '../server/config.mjs';
 import { mediaPath } from '../server/media.mjs';
 import { createObjectMedia } from '../server/object-media.mjs';
 import { createStore } from '../server/store.mjs';
+import { syncArtworkTaxonomy } from '../server/artwork-taxonomy.mjs';
 
 const [directory, mode] = process.argv.slice(2);
 if (!directory || (mode && mode !== '--apply')) {
@@ -89,6 +90,9 @@ async function run() {
           await db.prepare('INSERT INTO ' + table + ' (' + columns.map(quote).join(',') + ')' + override +
             ' VALUES (' + columns.map(() => '?').join(',') + ')').run(...Object.values(row));
         }
+      }
+      for (const row of snapshot.publications) {
+        await syncArtworkTaxonomy(db, row.app_id, row.revision, JSON.parse(row.data).works);
       }
       for (const asset of snapshot.assets) {
         for (const original of [true, false]) {

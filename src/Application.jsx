@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { checkDraft, COMMISSION, POLICY_VERSION, emptyWork, MAX_WORKS, MAX_WORK_IMAGES, MIN_WORKS, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
 import { request } from './api.mjs';
+import { categoryNames } from '../shared/artwork-taxonomy.mjs';
 import { PhotoCard, PhotoPicker } from './PhotoField.jsx';
 import { useDraft } from './useDraft.mjs';
+import { ArtworkClassification } from './ArtworkClassification.jsx';
 import { campaign, route, Check, ErrorBox, Field, Panel, Select, statuses, TextArea } from './ui.jsx';
 
 const steps = [['profile', 'Artist profile'], ['works', 'Artwork'], ['review', 'Review']];
@@ -74,7 +76,7 @@ function Profile({ profile, applicationId, change, issues, onBusy, busy }) {
   </div>;
 }
 
-function WorkCard({ work, applicationId, index, count, active, toggle, edit, remove, move, issues, onBusy, busy }) {
+function WorkCard({ work, works, applicationId, index, count, active, toggle, edit, remove, move, issues, onBusy, busy }) {
   const prefix = 'work.' + work.id + '.';
   const get = (key) => ({
     id: prefix + key, value: work[key], error: issues[prefix + key],
@@ -97,6 +99,7 @@ function WorkCard({ work, applicationId, index, count, active, toggle, edit, rem
             ['medium', 'Medium or materials', { maxLength: 180, required: true }],
             ['year', 'Year (optional)', { maxLength: 30 }],
           ]} />
+          <ArtworkClassification work={work} works={works} edit={edit} />
           <Select {...get('shape')} label="Work type" options={[['flat', 'Flat or two-dimensional'], ['three-dimensional', 'Three-dimensional']]} />
           <div className="field-grid dimensions">
             <Field {...get('height')} label="Height" inputMode="decimal" maxLength={20} required />
@@ -180,6 +183,8 @@ function ReviewSummary({ draft, issues, change, navigate }) {
           {work.images[0] && <img src={'/api/application/assets/' + work.images[0].id} alt="" width="60" height="60" />}
           <div>{work.title || 'Untitled work'} · ${work.price} USD
             <span className="field-hint">{work.medium} · {work.seller === 'gallery' ? work.galleryName : 'Sold by you'}</span>
+            {categoryNames(work) && <span className="field-hint">Categories · {categoryNames(work)}</span>}
+            {!!work.tags?.length && <span className="field-hint">Tags · {work.tags.join(', ')}</span>}
           </div>
         </li>)}</ul>
         <button className="button secondary" type="button" onClick={() => navigate('works')}>Edit artwork</button>
@@ -350,7 +355,7 @@ function EditApplication({ application, onSubmitted }) {
               {!draft.works.length && <p className="field-hint">For each piece, have a photo and photographer credit ready, along with the medium, dimensions and retail price. You can save your progress and return later.</p>}
             </div>
             {draft.works.map((work, index) =>
-              <WorkCard key={work.id} work={work} applicationId={application.id} index={index} count={draft.works.length} active={openWork === work.id}
+              <WorkCard key={work.id} work={work} works={draft.works} applicationId={application.id} index={index} count={draft.works.length} active={openWork === work.id}
                 toggle={() => setOpenWork(openWork === work.id ? null : work.id)}
                 edit={(key, value) => changeWork(work.id, key, value)} onBusy={onBusy} busy={uploads > 0}
                 issues={issues} remove={() => changeWorkList((works) => works.filter((item) => item.id !== work.id))}

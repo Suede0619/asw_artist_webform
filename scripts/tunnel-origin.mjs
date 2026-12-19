@@ -19,7 +19,7 @@ config.mailEnabled = Boolean(config.smtpUrl);
 const reviewOrigin = 'http://' + host + ':' + reviewPort;
 const { app, db, outbox } = createApp(config);
 if (config.databaseUrl) {
-  const version = await db.prepare('SELECT version FROM asw_schema_migrations WHERE version=1').get();
+  const version = await db.prepare('SELECT version FROM asw_schema_migrations WHERE version=12').get();
   if (!version) throw new Error('Run the Neon schema migration first.');
 }
 const staff = createApp({ ...config, publicUrl: reviewOrigin, secureCookie: false, trustProxy: 0 });

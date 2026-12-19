@@ -1,0 +1,28 @@
+.work-categories, .work-tags { min-width: 0; max-width: 26rem; }
+.work-categories legend, .work-tags > label {
+  display: block; margin: 0 0 .4rem; font: 700 .9375rem/1.6 var(--sans);
+}
+.work-categories details { border: 1px solid var(--control-rule); }
+.work-categories summary { padding: .465rem .8rem; cursor: pointer; }
+.work-categories details > div {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .25rem .75rem; border-top: 1px solid var(--rule); padding: .65rem .8rem;
+}
+.work-categories .field-hint { grid-column: 1 / -1; }
+.work-categories .check { padding-block: .35rem; }
+.tag-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; margin-top: .6rem; }
+.tag-entry > div { position: relative; }
+.tag-entry input { height: 100%; }
+.tag-entry [role="listbox"] {
+  position: absolute; z-index: 2; inset-inline: 0; margin: 0; padding: 0; list-style: none;
+  background: var(--white); border: 1px solid var(--control-rule);
+}
+.tag-entry [role="option"] { margin: 0; padding: .45rem .8rem; cursor: pointer; overflow-wrap: anywhere; }
+.tag-entry [role="option"]:hover, .tag-entry [aria-selected="true"] { background: var(--forest); color: var(--white); }
+.selected-tags:not(:empty) { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .6rem; }
+.selected-tags button {
+  overflow-wrap: anywhere; max-width: 100%; padding: .4rem .65rem;
+  color: var(--forest); background: var(--soft); border: 1px solid var(--rule);
+}
+.selected-tags button:hover { border-color: var(--forest); }
+.selected-tags button span { margin-inline-start: .3rem; }

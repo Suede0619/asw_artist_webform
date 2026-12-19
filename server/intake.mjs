@@ -4,6 +4,8 @@ import {
 } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
 import { parsePublication } from './publications.mjs';
+import { artworkClassification } from '../shared/artwork-taxonomy.mjs';
+import { syncArtworkTaxonomy } from './artwork-taxonomy.mjs';
 import { draftLinkRecipient, queueDraftLink, queuePublicationNotice, queueReceipt, queueReviewNotification } from './mail.mjs';
 import { DAY, HOUR, digest, rateLimit, secret } from './security.mjs';
 
@@ -58,6 +60,7 @@ export function publicProjection(application, timestamp, slug) {
     updatedAt: new Date(timestamp).toISOString(),
     works: works.filter((work) => work.availability === 'available').map((w) => ({
       id: w.id, title: w.title.trim(), story: w.story.trim(), medium: w.medium.trim(),
+      ...artworkClassification(w),
       year: w.year.trim() || null, edition: w.edition.trim() || null,
       dimensions: { height: Number(w.height), width: Number(w.width), depth: w.depth.trim() ? Number(w.depth) : null, unit: w.units },
       price: { amountMinor: cents(w.price), currency: w.currency },
@@ -72,6 +75,7 @@ async function replacePublication(db, app, projection, now) {
   await db.prepare(`INSERT INTO publications(app_id,slug,data,revision,published_at) VALUES(?,?,?,?,?)
     ON CONFLICT(app_id) DO UPDATE SET data=excluded.data,revision=excluded.revision,published_at=excluded.published_at`)
     .run(app.id, projection.slug, JSON.stringify(projection), app.revision, now);
+  await syncArtworkTaxonomy(db, app.id, app.revision, projection.works);
   await db.prepare('DELETE FROM public_assets WHERE app_id=?').run(app.id);
   const insert = db.prepare('INSERT INTO public_assets(app_id,asset_id) VALUES(?,?)');
   await insert.run(app.id, projection.portrait.id);
@@ -210,6 +214,12 @@ export function createIntake(db, config) {
       if (!editable(app.status)) throw new IntakeError(409, 'This submission is under review. You can send a correction from its status page.');
       const previous = JSON.parse(app.draft);
       draft.profile.email ??= previous.profile.email ?? app.email ?? '';
+      // Older forms omit both arrays. Preserve each field unless explicitly cleared.
+      for (const work of draft.works) {
+        const prior = previous.works.find(row => row.id === work.id);
+        if (prior?.categories) work.categories ??= prior.categories;
+        if (prior?.tags) work.tags ??= prior.tags;
+      }
       const document = JSON.stringify(draft);
       if (document === app.draft) return { revision: app.revision, updatedAt: app.updated_at };
       blockedIfStale(app, revision);

@@ -7,6 +7,7 @@ import { createApp } from '../server/app.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { cookie } from '../server/security.mjs';
 import { createPublicationFeed } from '../server/publications.mjs';
+import { reconcileDirectoryRosters } from '../server/directory-rosters.mjs';
 
 process.umask(0o077);
 const host = process.env.HOST || '127.0.0.1';
@@ -56,7 +57,7 @@ publications = createPublicationFeed(catalog.db,{sandbox:Boolean(config.artStrip
 const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|favicon\.(?:ico|svg)|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
-const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
+const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|tags|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
 const catalogApi = /^\/api\/(?:health|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|routes|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
 const reviewApi = /^\/api\/review(?:\/.*)?$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
@@ -175,8 +176,14 @@ addSite(catalogUrl, catalogSite);
 
 const appInstances = [artist, curator, catalog];
 try {
-  const schema = await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=1').get();
-  if (!schema) throw new Error('Run the Neon schema migration first.');
+  const schema = await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version IN (1, 11)').all();
+  if (!schema.some(row => row.version === 1)) throw new Error('Run the Neon schema migration first.');
+  if (renderer?.directoryRosters && !schema.some(row => row.version === 11)) {
+    throw new Error('Run the directory roster migration before enabling venue rotation.');
+  }
+  if (!(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=12').get())) {
+    throw new Error('Run the artwork category and tag migration first.');
+  }
   if (config.editorial && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=3').get())) {
     throw new Error('Run the editorial migration before enabling MVP2.');
   }
@@ -188,6 +195,10 @@ try {
   }
   await publications.refresh();
   await catalog.editorial?.calendar();
+  if (renderer?.directoryRosters) {
+    const history = await reconcileDirectoryRosters(catalog.db, renderer.directoryRosters);
+    renderer.restoreDirectoryHistory(history);
+  }
 } catch (error) {
   await Promise.all(appInstances.map(instance => instance.db.close()));
   console.error('Neon startup check failed.', error.code || error.name);

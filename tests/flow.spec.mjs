@@ -170,6 +170,25 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       await work.getByLabel('Title').fill('Fictional work ' + i);
       await work.getByLabel('About this work').fill('A fictional work for the test.');
       await work.getByLabel('Medium or materials').fill('Oil on paper');
+      if (i === 1) {
+        const categories = work.locator('.work-categories summary');
+        await categories.click();
+        await work.getByLabel('Landscape', { exact: true }).check();
+        await work.getByLabel('Abstraction', { exact: true }).check();
+        await expect(categories).toHaveText('Landscape, Abstraction');
+        await categories.click();
+        const tags = work.getByRole('combobox', { name: 'Tags (optional)' });
+        await tags.fill('wat');
+        await work.getByRole('option', { name: 'watercolor' }).click();
+        await work.getByRole('button', { name: 'Remove tag watercolor' }).click();
+        await tags.fill('oi');
+        await tags.press('ArrowDown');
+        await tags.press('Enter');
+        await tags.fill('Blue Dusk');
+        await tags.press('Enter');
+        await expect(work.getByRole('button', { name: 'Remove tag oil' })).toBeVisible();
+        await expect(work.getByRole('button', { name: 'Remove tag blue dusk' })).toBeVisible();
+      }
       await work.getByLabel('Height').fill('10');
       await work.getByLabel('Width').fill('12');
       await work.getByLabel('Units').selectOption('in');
