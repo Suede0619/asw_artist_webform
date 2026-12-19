@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { artworkFields } from './artwork-taxonomy.mjs';
 
 export function catalogMarket(city) {
   const locality=String(city).split(',')[0].replace(/\s+NM\.?$/i,'').trim();
@@ -28,6 +29,7 @@ const profile = z.object({
   studio: text(500), portrait: portrait.nullable(),
 });
 const work = z.object({
+  ...artworkFields,
   id: z.uuid(), title: text(150), story: text(1500), medium: text(180), year: text(30),
   shape: z.enum(['flat', 'three-dimensional']), height: text(20), width: text(20), depth: text(20),
   units: z.enum(['', 'in', 'cm']), price: text(20), currency: z.literal('USD'),
@@ -79,7 +81,7 @@ export function emptyDraft() {
 
 export function emptyWork(id) {
   return {
-    id, title: '', story: '', medium: '', year: '', shape: 'flat', height: '',
+    id, title: '', story: '', medium: '', categories: [], tags: [], year: '', shape: 'flat', height: '',
     width: '', depth: '', units: '', price: '', currency: 'USD', availability: '',
     seller: '', galleryName: '', galleryContact: '', edition: '', location: '',
     delivery: '', restrictions: '', images: [], rights: false, commissionAckVersion: '',

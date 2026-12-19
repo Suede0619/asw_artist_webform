@@ -3,6 +3,7 @@ import { sellerStatus, soldWorks } from './SellerDashboard.jsx';
 import { EditorialDesk } from './EditorialDesk.jsx';
 import React, { useEffect, useState } from 'react';
 import { request } from './api.mjs';
+import { categoryNames } from '../shared/artwork-taxonomy.mjs';
 import { Check, dateText, ErrorBox, Field, Panel, TextArea } from './ui.jsx';
 
 function Login({ onLogin }) {
@@ -137,6 +138,8 @@ function ApplicationReview({ item, close, change }) {
       <dl className="summary-list">
         <dt>Status</dt><dd>{work.availability || 'Unconfirmed'}</dd>
         <dt>Seller</dt><dd>{work.seller === 'gallery' ? [work.galleryName, work.galleryContact].filter(Boolean).join(' · ') : work.seller || 'Unconfirmed'}</dd>
+        <dt>Categories</dt><dd>{categoryNames(work) || '—'}</dd>
+        <dt>Tags</dt><dd>{work.tags?.join(', ') || '—'}</dd>
         <dt>Year or edition</dt><dd>{[work.year, work.edition].filter(Boolean).join(' · ') || '—'}</dd>
         <dt>Location and delivery</dt><dd>{[work.location, work.delivery].filter(Boolean).join(' · ') || '—'}</dd>
         <dt>Listing terms read</dt><dd>{work.commissionAckVersion || 'No per-work acknowledgment recorded'}</dd>

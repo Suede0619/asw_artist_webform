@@ -72,7 +72,7 @@ publications = createPublicationFeed(catalog.db,{sandbox:Boolean(config.artStrip
 const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|favicon\.(?:ico|svg)|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
-const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|link|saved-link|seller|report|assets(?:\/[^/]+)?))?)\/?$/;
+const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|tags|link|saved-link|seller|report|assets(?:\/[^/]+)?))?)\/?$/;
 const catalogApi = /^\/api\/(?:health|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|routes|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
 const reviewApi = /^\/api\/review(?:\/.*)?$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
@@ -195,6 +195,9 @@ try {
   if (!schema.some(row => row.version === 1)) throw new Error('Run the Neon schema migration first.');
   if (renderer?.directoryRosters && !schema.some(row => row.version === 11)) {
     throw new Error('Run the directory roster migration before enabling venue rotation.');
+  }
+  if (!(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=12').get())) {
+    throw new Error('Run the artwork category and tag migration first.');
   }
   if (config.editorial && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=3').get())) {
     throw new Error('Run the editorial migration before enabling MVP2.');
