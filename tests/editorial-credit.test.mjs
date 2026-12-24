@@ -37,17 +37,19 @@ function show(url=originalUrl,source=page) {
   return venueListing(tca,row.info,now,'',[row]).metadata;
 }
 
-test('new bylines supplement only the exact approved program image, never a replacement or the venue fallback',()=>{
+test('new bylines supplement only the exact reviewed program image and unmatched listings stay text only',()=>{
   const matched=show();
   assert.equal(matched.imageCredit,'Photo by A. Camera · '+programs[page].imageCredit);
   assert.deepEqual(Object.keys(matched).sort(),['feed','image','imageAlt','imageCredit','imageSource']);
   assert.equal(show('/replacement.jpg').imageCredit,programs[page].imageCredit);
-  assert.equal(show(originalUrl,'https://tcataos.org/events/other/').imageCredit,'Taos Center for the Arts');
+  assert.deepEqual(show(originalUrl,'https://tcataos.org/events/other/'),{feed:tca.url,image:'',imageAlt:''});
 });
 
 test('every approved event image has an original, a source and an explicit attribution type',()=>{
   const shared=new Map();
   for (const entry of Object.values(programs)) {
+    assert.match(entry.image,/^\/assets\/event-[a-z0-9-]+-[a-f0-9]{12}\.webp$/);
+    assert.ok(entry.imageAlt.trim());
     assert.match(entry.originalUrl,/^https:\/\//);
     assert.match(entry.imageSource,/^https:\/\//);
     assert.ok(entry.imageCredit.trim());

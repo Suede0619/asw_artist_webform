@@ -59,8 +59,9 @@ function Entry({ item, records, refresh, catalogOrigin }) {
   const entry={...schedule,hours:useHours?schedule.hours:'',startTime:useHours?'':schedule.startTime,endTime:useHours?'':schedule.endTime};
   const exhibitionOptions=records.filter(row=>row.id!==item.id&&row.approved?.kind==='exhibition'&&row.approved.city===entry.city);
   const source=httpsUrl(calendar?entry.source:view.destination);
-  const canApprove=image&&clearance&&summary.trim()&&(!calendar||source&&entry.city&&entry.title.trim()&&
-    entry.venue.trim()&&entry.address.trim()&&entry.admission.trim()&&entry.imageAlt.trim()&&entry.startDate&&
+  const textOnly=calendar&&view.feed&&!view.image&&!item.image_id;
+  const canApprove=(textOnly||image&&entry.imageAlt.trim())&&clearance&&summary.trim()&&(!calendar||source&&entry.city&&entry.title.trim()&&
+    entry.venue.trim()&&entry.address.trim()&&entry.admission.trim()&&entry.startDate&&
     entry.endDate>=entry.startDate&&(useHours?entry.hours.trim():entry.startTime&&(entry.endTime||view.endTimeUnlisted)));
 
   function field(key) {
@@ -84,7 +85,7 @@ function Entry({ item, records, refresh, catalogOrigin }) {
   function decide(action) {
     return run(()=>request(recordPath(item.id),'POST',{
       revision:item.revision,action,clearance,relatedId:entry.kind==='opening'?relatedId:'',artistSlug,note,summary,
-      schedule:action==='approve'&&calendar ? entry : undefined,
+      schedule:action==='approve'&&calendar ? (textOnly ? {...entry,imageAlt:undefined,imageCredit:undefined} : entry) : undefined,
     }));
   }
   function upload(event) {
@@ -142,7 +143,7 @@ function Entry({ item, records, refresh, catalogOrigin }) {
       {view.organizer&&<div><dt>Organizer</dt><dd>{view.organizer}</dd></div>}
       {view.contact&&<div><dt>Private contact</dt><dd>{view.contact}</dd></div>}
       <div><dt>Photo permission</dt><dd>{!image?'No photo attached':item.image_id?
-        (view.imageRights?'Declared':'Needs clearance'):view.venueGroup?'Catalog venue photo':'Image from event source'}</dd></div>
+        (view.imageRights?'Declared':'Needs clearance'):'Image from event source'}</dd></div>
       {entry.imageAlt&&<div><dt>Image description</dt><dd>{entry.imageAlt}</dd></div>}
       {entry.imageCredit&&<div><dt>Image credit</dt><dd>{entry.imageCredit}</dd></div>}
       {item.review_note&&<div><dt>Last review note</dt><dd>{item.review_note}</dd></div>}
@@ -187,7 +188,8 @@ function Entry({ item, records, refresh, catalogOrigin }) {
             onChange={event=>setArtistSlug(event.target.value)}/>
         </div>
       </details>}
-      <details className="details-block" open={!image||undefined}>
+      {textOnly&&<p>This listing can run without a photo. Attach one only if it shows this program.</p>}
+      <details className="details-block" open={!image&&!textOnly||undefined}>
         <summary>{image?'Replace the image':'Attach an image'}</summary>
         <form onSubmit={upload} className="editorial-photo-form">
           <Field id="ed-photo" label="Cleared photo" type="file" accept="image/jpeg,image/png,image/webp" required

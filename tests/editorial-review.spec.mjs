@@ -69,4 +69,22 @@ test('editorial queue separates public submissions, trusted calendars and past d
   expect(decisions[0].action).toBe('decline');
   await button('Back to review queue').click();
   await expect(page.locator('.ed-queue')).toBeVisible();
+
+  feedItem.state='pending';
+  feedItem.revision++;
+  feedItem.draft.image='';
+  feedItem.draft.imageAlt='';
+  await page.setViewportSize({width:1250,height:860});
+  await button('Clear filters').click();
+  await button('Refresh').click();
+  await button('Open Gallery show').click();
+  await expect(page.locator('.ed-preview img')).toHaveCount(0);
+  await expect(page.getByText(/This listing can run without a photo/)).toBeVisible();
+  await expect(button('Approve and publish')).toBeDisabled();
+  await page.getByLabel('I checked the information').check();
+  await button('Approve and publish').click();
+  await expect.poll(()=>decisions.length).toBe(2);
+  expect(decisions[1].action).toBe('approve');
+  expect(decisions[1].schedule).not.toHaveProperty('imageAlt');
+  expect(decisions[1].schedule).not.toHaveProperty('imageCredit');
 });
