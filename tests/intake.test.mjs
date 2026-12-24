@@ -230,13 +230,18 @@ test('legacy submissions retain their original terms through publication but req
   assert.ok(!('credit' in snapshot.portrait));
   assert.equal(snapshot.portrait.alt, 'Test image');
   snapshot.portrait.credit = 'Former portrait credit';
+  snapshot.works[1].images[0].credit = 'AI-generated artwork · test';
+  snapshot.works[1].images[0].alt = 'AI illustration';
   app.db.prepare('UPDATE publications SET data=? WHERE app_id=?').run(JSON.stringify(snapshot), record.id);
   const feed = createPublicationFeed(app.db);
   await feed.refresh();
   for (const [profile] of [feed.read(), (await artist('/catalog')).content.artists]) {
     assert.ok(!('credit' in profile.portrait));
     assert.equal(profile.works[0].images[0].credit, 'Test credit');
+    assert.equal(profile.works[1].images[0].credit, undefined);
+    assert.equal(profile.works[1].images[0].alt, profile.works[1].title);
   }
+  assert.deepEqual(JSON.parse(app.db.prepare('SELECT data FROM publications WHERE app_id=?').get(record.id).data), snapshot);
   const again = await publish(first.content.revision);
   assert.equal(again.status, 200);
   assert.equal(again.content.policyVersion, legacyPolicy);

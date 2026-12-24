@@ -1,3 +1,4 @@
+import { publicImageText } from './publications.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { assetDirectory, prepareImage, writeAsset } from './media.mjs';
@@ -280,7 +281,12 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
   async function calendar({ now = new Date(), day = denverTime(now).slice(0,10), count=7 } = {}) {
     const when = denverTime(now);
     const rows = await readCalendar();
-    const all = rows.map(row => ({ ...JSON.parse(row.approved),id:row.id }));
+    const all = rows.map(row => {
+      const event = JSON.parse(row.approved);
+      event.imageAlt = publicImageText(event.imageAlt, event.title);
+      event.imageCredit = publicImageText(event.imageCredit);
+      return { ...event, id:row.id };
+    });
     const end=offsetDate(day,count-1),through=offsetDate(day,366);
     const upcoming = all.filter(row => row.image && row.imageAlt && row.admission && row.address &&
       (row.hours || row.startTime) && startsThisWeek(row,day,through) &&

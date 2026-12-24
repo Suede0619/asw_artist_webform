@@ -10,7 +10,7 @@ import { suggestTags } from './artwork-taxonomy.mjs';
 import { callbackSchema, campaignId, cleanEmail, MAX_BYTES, reportSchema, reviewerActionSchema, revisionSchema, saveSchema } from '../shared/intake.mjs';
 import { createStore } from './store.mjs';
 import { recordUpload } from './photo-credits.mjs';
-import { parsePublication } from './publications.mjs';
+import { publicArtist } from './publications.mjs';
 import { createObjectMedia } from './object-media.mjs';
 import { IntakeError } from './errors.mjs';
 import { createEditorial } from './editorial.mjs';
@@ -380,7 +380,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     publicHeaders(res);
     const artists = getPublications ? getPublications() :
       (await db.prepare('SELECT data FROM publications ORDER BY published_at DESC').all())
-        .map((row) => parsePublication(row.data));
+        .map((row) => publicArtist(row.data));
     res.json({ version: 1, artists });
   });
   api.post('/catalog/purchase-inquiry', async (req, res) => {
