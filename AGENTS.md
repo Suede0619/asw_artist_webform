@@ -1,5 +1,9 @@
 # ArtSouthwest artist intake
 
+For every change to the artist form, curator desk, submissions, publishing, accounts, checkout or operations, check [ArtSouthwest Documentation](https://docs.artsouthwest.com/). If any step, screen, label, URL, permission, policy, limit or expected result changes, update the affected guides, screenshots, FAQs and test instructions in the same task. Cover new workflows and distinguish rehearsal from production.
+
+Follow the [documentation update rule](https://github.com/Suede0619/taosarts/blob/main/ArtSouthwest/AGENTS.md#website-documentation) in the separate `Suede0619/taosarts` repository. Edit `ArtSouthwest/docs-site/guides/`, run `npm test` in `ArtSouthwest/docs-site/` and verify the published page and search result after release. Report any remaining documentation gap. Publishing this repository alone does not update the documentation site.
+
 This is the independent `Suede0619/asw_artist_webform` repository. Use React and Vite for the form and review interface, Express for the API, Neon Postgres and private Object Storage in production, and the approved publication feed for the catalog. Read [README.md](README.md) and [DEPLOYMENT.md](DEPLOYMENT.md). Check the actual origin and storage before any migration or deployment.
 
 In the ART workspace, follow `../../AGENTS.md` and `../AGENTS.md`. Before reporting any task complete, log the date in America/Denver, work, hours and evidence in `../../private/TIMESHEET.md`. Use reported time when available, label estimates, reconcile the totals, and keep the file out of Git. Update the workflow handoff with deployment and validation results.
