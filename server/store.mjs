@@ -8,6 +8,7 @@ export function createStore(config) {
   const sqlite = postgres ? null : openDatabase(config.dataDir);
   if (sqlite) {
     sqlite.exec(readFileSync(new URL('./schema/012-artwork-taxonomy.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('./schema/013-photo-credits.sql', import.meta.url), 'utf8'));
   }
   if (sqlite && config.mobileVisit) {
     sqlite.exec(readFileSync(new URL('./schema/004-mobile-visit.sql',import.meta.url),'utf8'));

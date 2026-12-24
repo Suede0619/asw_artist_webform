@@ -499,7 +499,10 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       expect(await row.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     }
     await queue.close();
-    await expect(curator.locator('.staff-photos figcaption')).toHaveText(Array(3).fill('Fictional credit'));
+    await expect(curator.locator('.staff-photos figcaption')).toHaveCount(0);
+    const credits = curator.locator('dt').filter({hasText:'Artwork photo credits'}).locator('+ dd li');
+    await expect(credits).toHaveCount(3);
+    await expect(credits).toHaveText(Array(3).fill(/Photo 1 · Fictional credit$/));
     await curator.getByLabel('Decision note').fill('Fictional artwork clearance checked.');
     await curator.getByLabel(/I verified permissions/).check();
     await curator.getByRole('button', { name: 'Approve and publish' }).click();

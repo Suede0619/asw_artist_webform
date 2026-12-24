@@ -19,7 +19,8 @@ try {
       ...(process.env.ARTIST_PILOT_EMAILS ? [[6, '006-artist-pilot.sql'], [7, '007-artist-accounts.sql'], [8, '008-artist-test-invites.sql'], [9, '009-commission.sql']] : []),
       ...(process.env.ARTIST_PILOT_EMAILS || process.env.ART_STRIPE_SANDBOX === '1' ? [[10, '010-art-settlement.sql']] : []),
       [11, '011-directory-rosters.sql'],
-      [12, '012-artwork-taxonomy.sql']]) {
+      [12, '012-artwork-taxonomy.sql'],
+      [13, '013-photo-credits.sql']]) {
     if ((await client.query('SELECT 1 FROM asw_schema_migrations WHERE version=$1', [version])).rowCount) continue;
     await client.query(await readFile(new URL('../server/schema/' + file, import.meta.url), 'utf8'));
     await client.query('INSERT INTO asw_schema_migrations(version) VALUES($1)', [version]);

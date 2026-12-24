@@ -344,7 +344,6 @@ legend { margin: 0 0 .85rem; font-family: var(--serif); font-size: 1.35rem; }
 .staff-photos { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: .8rem; }
 .staff-photos figure { margin: 0; max-width: 220px; }
 .staff-photos img { max-height: 175px; object-fit: contain; }
-.staff-photos figcaption { color: var(--muted); font-size: var(--text-small); }
 
 @media (max-width: 760px) {
   .hero-copy .invitation-brand { font-size: min(3.375rem, 12.25vw); }

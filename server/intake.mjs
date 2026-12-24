@@ -4,6 +4,7 @@ import {
 } from '../shared/intake.mjs';
 import { isPilot, checkIdentity, createSellerService } from './seller.mjs';
 import { IntakeError } from './errors.mjs';
+import { updateSuppliedCredit } from './photo-credits.mjs';
 import { parsePublication } from './publications.mjs';
 import { artworkClassification } from '../shared/artwork-taxonomy.mjs';
 import { syncArtworkTaxonomy } from './artwork-taxonomy.mjs';
@@ -245,6 +246,10 @@ export function createIntake(db, config, { payouts, commissions } = {}) {
       await checkAssets(db, id, draft);
       const now = Date.now();
       await db.prepare('UPDATE applications SET draft=?,revision=revision+1,updated_at=? WHERE id=?').run(document, now, id);
+      const priorCredits = new Map(previous.works.flatMap(work=>work.images.map(image=>[image.id,image.credit])));
+      for (const work of draft.works) for (const image of work.images) {
+        if (image.credit!==priorCredits.get(image.id)) await updateSuppliedCredit(db,'work',image.id,image.credit);
+      }
       return { revision: app.revision + 1, updatedAt: now };
     });
   }

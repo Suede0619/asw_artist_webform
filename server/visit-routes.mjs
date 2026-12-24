@@ -4,6 +4,7 @@ import express from 'express';
 import { z } from 'zod';
 import { MAX_BYTES, cleanEmail } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
+import { recordUpload } from './photo-credits.mjs';
 import { assetDirectory, mediaPath, prepareImage, writeAsset } from './media.mjs';
 import { installArtStripe } from './art-stripe.mjs';
 import { authResult, visitorIdentity } from './visit-account.mjs';
@@ -189,7 +190,10 @@ export function installVisit({ api, app, db, config, media, requireRate, onInven
     const prepared = await prepareImage(req.body);
     const id = media ? await media.write(req.body,prepared) : await writeAsset(config.dataDir,req.body,prepared);
     try {
-      await db.prepare('INSERT INTO visit_media(id,owner_id,created_at) VALUES(?,?,?)').run(id,owner,Date.now());
+      await db.transaction(async()=>{
+        await db.prepare('INSERT INTO visit_media(id,owner_id,created_at) VALUES(?,?,?)').run(id,owner,Date.now());
+        await recordUpload(db,{id,kind:'collection',embedded:prepared.embedded});
+      });
     } catch (error) {
       await (media ? media.remove(id) : rm(assetDirectory(config.dataDir,id),{recursive:true,force:true})).catch(()=>{});
       throw error;

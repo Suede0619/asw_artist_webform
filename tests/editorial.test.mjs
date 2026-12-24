@@ -75,6 +75,9 @@ test('a public submission is private until approval and leaves the rolling windo
   assert.equal(queue.records.length,1);
   const photo=queue.records[0].image_id;
   assert.equal((await f.get('/api/editorial/media/'+photo)).status,404);
+  const credit = await f.db.prepare('SELECT credit,status FROM photo_credits WHERE image=?').get('/api/editorial/media/'+photo);
+  assert.equal(credit.status,'source');
+  assert.match(credit.credit,/Event submission/);
   assert.equal((await f.get('/api/review/editorial/media/'+photo,cookie)).status,200);
   assert.equal((await (await f.get('/api/editorial/calendar')).json()).entries.length,0);
   const approved=await f.approve(first.id,{summary:'An opening for ceramic work.'},cookie);

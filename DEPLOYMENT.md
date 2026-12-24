@@ -75,3 +75,11 @@ SQLite backups and retention scripts apply to the local SQLite source. For hoste
 Apply migration 11 with `npm run migrate:postgres` using the direct rehearsal connection before starting a catalog that exposes `directoryRosters`. The additive `directory_rosters` table contains the directory key, publication time and sorted public venue IDs. Startup records only membership changes, then reconstructs each schedule in memory. Page requests do not write to this table.
 
 Check both cities across Galleries, Experiences, Dining and Lodging. Only gallery pages have a spotlight. If rollback is needed, redeploy the previous paired revision and retain the roster history for the next release.
+
+## Image credits
+
+Run `npm run migrate:postgres` on the direct rehearsal connection before deploying the paired catalog with migration 13. The additive `photo_credits` table is private. The domain server reads the catalog’s `photo-credits.json` outside the public directory at startup. It joins the exact packaged event files to the organizer manifest and stores one row per image path. A missing event record stops startup. Keep the table when rolling back the service pair.
+
+For older uploads, match original IDs against the application, saved versions, approved submissions and editorial records. Preserve supplied credit text and read only credit fields from the original file. Use `recordUpload` in `server/photo-credits.mjs` to fill missing rows. Check every asset, editorial image and collector upload against its canonical media path. Confirm zero missing paths and zero empty credits before repeating on production. A source record identifies who supplied the image. It leaves the photographer unknown until verified. Check required credit placement, licenses and permissions independently.
+
+New uploads store any embedded attribution with the file record. Artist and editorial edits can supply a separate credit. The public directory uses approved text only. Never expose original file metadata or private drafts through that page.

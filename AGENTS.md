@@ -1,5 +1,7 @@
 # ArtSouthwest artist intake
 
+Record a credit for every photo in the private database. Keep photographer, source, embedded and supplied credits distinct. Never guess a photographer or treat a credit as permission. Keep published bylines away from all images and previews. Use the text-only Photo Credits directory and separate review fields. If photo bylines return in a future design, use italic type at 9 px.
+
 For every change to the artist form, curator desk, submissions, publishing, accounts, checkout or operations, check [ArtSouthwest Documentation](https://docs.artsouthwest.com/). If any step, screen, label, URL, permission, policy, limit or expected result changes, update the affected guides, screenshots, FAQs and test instructions in the same task. Cover new workflows and distinguish rehearsal from production.
 
 Follow the [documentation update rule](https://github.com/Suede0619/taosarts/blob/main/ArtSouthwest/AGENTS.md#website-documentation) in the separate `Suede0619/taosarts` repository. Edit `ArtSouthwest/docs-site/guides/`, run `npm test` in `ArtSouthwest/docs-site/` and verify the published page and search result after release. Report any remaining documentation gap. Publishing this repository alone does not update the documentation site.

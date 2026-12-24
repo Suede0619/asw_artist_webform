@@ -128,7 +128,7 @@ function copyFor(row, presenter, path) {
 
 // Only source facts enter published copy. No private form fields, AI suggestions,
 // HTML from the venue or third-party image URLs pass through this boundary.
-export function venueListing(input, info, now, detail='') {
+export function venueListing(input, info, now, detail='', images=[]) {
   const path=sourcePath(input,info.source);
   if (!path || info.city!==input.city || /[<>\x00-\x1f]/.test(info.title+info.venue)) return null;
   const venue=venues[new URL(input.url).hostname];
@@ -155,7 +155,18 @@ export function venueListing(input, info, now, detail='') {
   if (!result.success || !row.startTime && !row.hours) return null;
   // Match the exact organizer URL. Never substitute the poster for a different program.
   const photo=programImages[row.source];
-  if (photo) return { info:result.data, metadata:{feed:input.url,...photo} };
+  if (photo) {
+    const {originalUrl,image,imageAlt,imageCredit,imageSource}=photo;
+    const metadata={feed:input.url,image,imageAlt,imageCredit,imageSource};
+    // The same event can have different images over time. Only supplement a
+    // provider credit when the organizer still identifies the reviewed file.
+    const observed=images.find(item=>item.photo===originalUrl && item.imageCredit);
+    if (photo.imageStatus==='source' && originalUrl && observed && !imageCredit.includes(observed.imageCredit)) {
+      const full=observed.imageCredit+' · '+imageCredit;
+      metadata.imageCredit=full.length<=180?full:observed.imageCredit;
+    }
+    return { info:result.data, metadata };
+  }
   const {image,imageAlt,imageCredit,imageSource}=venue;
   return { info:result.data,metadata:{feed:input.url,image,imageAlt,imageCredit,imageSource,venueGroup:input.venue} };
 }

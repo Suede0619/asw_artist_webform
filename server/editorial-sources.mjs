@@ -57,7 +57,7 @@ function harwoodExhibitions(body, input, today, through) {
       startDate,endDate,source:url,
     });
     if (info.success) rows.push({key:'feed:'+digest(root.origin+'|'+url),info:info.data,
-      inWindow:startsThisWeek(info.data,today,through),photo:sourcePhoto(card.match(/<img\b[^>]*?\ssrc="([^"]+)"/i)?.[1],input)});
+      inWindow:startsThisWeek(info.data,today,through),...cardPhoto(card,input)});
   }
   return rows;
 }
@@ -81,7 +81,7 @@ function siteExhibitions(body, input, today, through) {
       });
       if (result.success) records.set(path,{
         key:'feed:'+digest(root.origin+'|'+path),info:result.data,inWindow:startsThisWeek(result.data,today,through),
-        photo:sourcePhoto(value.image?.imageUrl, input),imageCredit:strip(value.image?.attribution).slice(0,180),
+        ...sourcePhoto(value.image,input),
       });
     }
     for (const child of Object.values(value)) walk(child);
@@ -97,31 +97,83 @@ function siteExhibitions(body, input, today, through) {
   }
   return [...records.values()];
 }
+// Credits belong to the selected image. The event author, artwork title,
+// descriptive alt text and credits on other photos do not identify its creator.
+function photoCredit(image) {
+  const parts=[];
+  function add(value,prefix='') {
+    for (const entry of [].concat(value || [])) {
+      const name=typeof entry==='string'?entry:entry?.name;
+      if (typeof name!=='string') continue;
+      const text=strip(name).replace(/&copy;/gi,'©').replace(/&apos;/gi,"'");
+      if (!text || /[<>\x00-\x1f]/.test(text) || parts.includes(prefix+text)) continue;
+      // Keep whole names within the review form's credit limit.
+      if ([...parts,prefix+text].join(' · ').length>180) continue;
+      parts.push(prefix+text);
+    }
+  }
+  add(image.creditText);
+  add(image.creditLine);
+  add(image.credit);
+  add(image.attribution);
+  add(image.photoCredit);
+  add(image.imageCredit);
+  add(image.photographer,'Photo by ');
+  add(image.copyrightNotice);
+  add(image.copyrightHolder,'© ');
+  add(image.creator,'Creator: ');
+  add(image.author,'Author: ');
+  add(image.courtesy,'Courtesy of ');
+  if (typeof image.caption==='string' && !/\b(?:photos?|images?)\s*#?\d/i.test(image.caption) &&
+      /\b(?:photo(?:graph|graphy)?\s*(?:by\b|:)|courtesy of\b|image credit\b)|©|&copy;|&#169;/i.test(image.caption)) add(image.caption);
+  return parts.join(' · ');
+}
 function sourcePhoto(value,input) {
   const raw=Array.isArray(value)?value[0]:value;
-  const src=typeof raw==='string'?raw:raw?.url || raw?.contentUrl;
-  if (typeof src!=='string') return '';
+  const src=typeof raw==='string'?raw:raw?.contentUrl || raw?.imageUrl || raw?.url;
+  if (typeof src!=='string' || !src.trim()) return {};
   try {
     const root=new URL(input.url);
     const url=new URL(src,root);
     const allowed=new Set([root.hostname,...(input.imageHosts||[])]);
-    if (allowed.has(url.hostname) && httpsUrl(url.href)) return url.href;
+    if (allowed.has(url.hostname) && httpsUrl(url.href)) return {photo:url.href,imageCredit:photoCredit(raw)};
   } catch {}
-  return '';
+  return {};
+}
+function eventPhoto(event,input) {
+  const selected=sourcePhoto(event.image,input);
+  if (selected.photo && !selected.imageCredit && (!Array.isArray(event.image) || event.image.length===1)) {
+    selected.imageCredit=photoCredit({imageCredit:event.imageCredit,photoCredit:event.photoCredit});
+  }
+  return selected;
+}
+function cardPhoto(card,input) {
+  const tag=card.match(/<img\b[^>]*>/i)?.[0];
+  if (!tag) return {};
+  const caption=[...card.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi)]
+    .find(([,body])=>body.includes(tag) && body.match(/<img\b/gi)?.length===1)?.[1]
+    .match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1];
+  return sourcePhoto({
+    url:tag.match(/\ssrc=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g,'&'),
+    creditLine:tag.match(/\sdata-(?:(?:photo-|image-)?credit|attribution)=(["'])(.*?)\1/i)?.[2],
+    copyrightNotice:tag.match(/\sdata-copyright=(["'])(.*?)\1/i)?.[2],
+    photographer:tag.match(/\sdata-photographer=(["'])(.*?)\1/i)?.[2],
+    caption,
+  },input);
 }
 function localClock(text) {
   const match=text.trim().match(/^(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b/i);
   if (!match || Number(match[1])<1 || Number(match[1])>12) return '';
   return String(Number(match[1])%12+(match[3].toLowerCase()==='pm'?12:0)).padStart(2,'0')+':'+(match[2]||'00');
 }
-function organizerEvent(input,today,through,{source,title,venue,date,startTime}) {
+function organizerEvent(input,today,through,{source,title,venue,date,startTime},image) {
   const info=calendarFields.safeParse({
     city:input.city,kind:/opening/i.test(title)?'opening':'event',title:title.slice(0,130),venue:venue.slice(0,140),
     startDate:date,endDate:date,startTime,endTimeUnlisted:true,source,
     summary:'See the organizer’s listing for attendance details.',
   });
   if (!info.success) return [];
-  return [{key:'feed:'+digest([source,date,startTime].join('|')),info:info.data,inWindow:startsThisWeek(info.data,today,through)}];
+  return [{key:'feed:'+digest([source,date,startTime].join('|')),info:info.data,inWindow:startsThisWeek(info.data,today,through),...image}];
 }
 function taosCenter(body,input,today,through) {
   if (new URL(input.url).hostname!=='tcataos.org') return [];
@@ -129,17 +181,18 @@ function taosCenter(body,input,today,through) {
   for (const [,attributes,card] of body.matchAll(/<article\b[^>]*class="tca-card"([^>]*)>([\s\S]*?)<\/article>/gi)) {
     const event=card.match(/<h3\s+class="tca-card__title">\s*<a\s+href="(https:\/\/tcataos\.org\/events\/[a-z0-9-]+\/)">([\s\S]*?)<\/a>/i);
     if (!event) continue;
+    const image=cardPhoto(card,input);
     const venue=strip(card.match(/class="tca-card__venue">([^<]*)</i)?.[1]) || input.venue;
     const day=attributes.match(/\bdata-day="(\d{4}-\d{2}-\d{2})"/)?.[1];
     if (day) {
       for (const [,label] of card.matchAll(/class="tca-slot__time">([^<]+)</gi)) {
-        rows.push(...organizerEvent(input,today,through,{source:event[1],title:strip(event[2]),venue,date:day,startTime:localClock(label)}));
+        rows.push(...organizerEvent(input,today,through,{source:event[1],title:strip(event[2]),venue,date:day,startTime:localClock(label)},image));
       }
       continue;
     }
     for (const [,date,schedule] of card.matchAll(/<time\s+class="tca-times__date"\s+datetime="(\d{4}-\d{2}-\d{2})"[^>]*>[\s\S]*?<\/time>[\s\S]*?<ul\b[^>]*>([\s\S]*?)<\/ul>/gi)) {
       for (const [,label] of schedule.matchAll(/class="tca-slot__time">([^<]+)</gi)) {
-        rows.push(...organizerEvent(input,today,through,{source:event[1],title:strip(event[2]),venue,date,startTime:localClock(label)}));
+        rows.push(...organizerEvent(input,today,through,{source:event[1],title:strip(event[2]),venue,date,startTime:localClock(label)},image));
       }
     }
   }
@@ -158,7 +211,7 @@ function okeeffeEvents(body,input,today,through) {
     const timing=text.match(/((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \d{1,2})\s+(\d{1,2}(?::[0-5]\d)?\s*[AP]M)\b/i);
     if (!source || !title || !timing || /^online$/i.test(venue)) continue;
     const date=days.find(day=>longDate.format(new Date(day+'T12:00:00Z')).toLowerCase()===timing[1].toLowerCase());
-    if (date) rows.push(...organizerEvent(input,today,through,{source,title,venue:venue||input.venue,date,startTime:localClock(timing[2])}));
+    if (date) rows.push(...organizerEvent(input,today,through,{source,title,venue:venue||input.venue,date,startTime:localClock(timing[2])},cardPhoto(card,input)));
   }
   return rows;
 }
@@ -198,7 +251,7 @@ export function sourceEvents(body, input, now = new Date()) {
     const offer=Array.isArray(candidate.offers)?candidate.offers[0]:candidate.offers;
     const admission=offer?.priceCurrency==='USD' && /^\d{1,5}(\.\d\d)?$/.test(offer.price) ?
       Number(offer.price)===0?'Free':'$'+offer.price : candidate.isAccessibleForFree===true?'Free':'';
-    return [{ key, info:{...parsed.data,admission}, inWindow:startsThisWeek(parsed.data,today,through), photo:sourcePhoto(candidate.image,input) }];
+    return [{ key, info:{...parsed.data,admission}, inWindow:startsThisWeek(parsed.data,today,through), ...eventPhoto(candidate,input) }];
   });
 }
 
@@ -293,15 +346,17 @@ async function rankCandidates(rows, settings, fetcher) {
 }
 // Read facts from the organizer's event detail page when its index only gives
 // a start time. Match each performance separately, including repeat showings.
-function detailFacts(info, input, body) {
+function detailFacts(info, input, body, images) {
   if (!body) return '';
   const content=body.match(/<main\b[^>]*>([\s\S]+?)<\/main>/i)?.[1] || '';
+  images.push(cardPhoto(content,input));
   const text=strip(content.split('</article>')[0].replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' '));
   if (input.adapter==='taos-center') {
     for (const event of structuredEvents(body)) {
       if (event.url!==info.source) continue;
       const [date,time]=clock(event.startDate,'America/Denver');
       if (date!==info.startDate || time!==info.startTime) continue;
+      images.push(eventPhoto(event,input));
       const [endDate,endTime]=clock(event.endDate,'America/Denver');
       if (endDate && endTime && (endDate>date || endDate===date && endTime>time)) {
         Object.assign(info,{endDate,endTime,endTimeUnlisted:false});
@@ -342,9 +397,10 @@ async function officialListings(rows, now, fetcher) {
     }
   }
   await Promise.all([readNext(),readNext()]);
-  return rows.map(({key,input,info})=>{
-    const detail=detailFacts(info,input,details.get(info.source));
-    return {key,input,listing:venueListing(input,info,now,detail),detailFailed:details.get(info.source)===null};
+  return rows.map(({key,input,info,photo,imageCredit})=>{
+    const images=[{photo,imageCredit}];
+    const detail=detailFacts(info,input,details.get(info.source),images);
+    return {key,input,listing:venueListing(input,info,now,detail,images),detailFailed:details.get(info.source)===null};
   });
 }
 
@@ -431,7 +487,8 @@ export async function discoverCalendar(editorial, settings, now = new Date(), fe
     const record=await editorial.db.prepare('SELECT id,image_id,revision,state FROM editorial_records WHERE source_key=?').get(key);
     if (record?.state!=='pending' || record.image_id) continue;
     try {
-      await editorial.attach(record.id,record.revision,await readSource(photo,fetcher,true),info.title,imageCredit || '', { source:photo });
+      const credit=imageCredit || 'Image source: '+new URL(photo).hostname;
+      await editorial.attach(record.id,record.revision,await readSource(photo,fetcher,true),info.title,credit, { source:photo });
     } catch {}
   }
   return { mode:usedModel?'ai':observed.size?'official feeds':'source order', scanned:candidates.size+trusted.size,

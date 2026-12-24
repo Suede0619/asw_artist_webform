@@ -70,12 +70,10 @@ export function PhotoCard({ media, title, id, issues = {}, onChange, onRemove })
   return <div className="photo-card">
     <img src={'/api/application/assets/' + media.id} alt={media.alt || title} loading="lazy" />
     <div className="stack compact">
-      {onChange && <>
-        <Field id={id + '.credit'} label={title + ' credit'} value={media.credit} maxLength={160}
-          required error={issues[id + '.credit']} onChange={(event) => onChange({ ...media, credit: event.target.value })} />
+      {onChange &&
         <Field id={id + '.alt'} label="Image description (optional)" value={media.alt} maxLength={250}
           onChange={(event) => onChange({ ...media, alt: event.target.value })} />
-      </>}
+      }
       <button className="button secondary remove left" type="button" onClick={onRemove}>Remove {title.toLowerCase()}</button>
       {issues[id] && <p className="field-error" role="alert">{issues[id]}</p>}
     </div>
