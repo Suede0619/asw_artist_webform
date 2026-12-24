@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { IntakeError } from './errors.mjs';
 import { digest } from './security.mjs';
 import { artistMarket, denverTime, expired, httpsUrl, isIssueDate, offsetDate, startsThisWeek } from '../shared/editorial.mjs';
+import { withProgramPhoto } from './editorial-venues.mjs';
 import { discoverCalendar } from './editorial-sources.mjs';
 import { mailchimpClient } from './editorial-integrations.mjs';
 
@@ -86,7 +87,7 @@ export function createNewsletter(editorial, settings, getPublications, fetcher=f
     const activeAt=asOf>sendTime && asOf.slice(0,10)===date ? asOf : sendTime;
     const events=[];
     for (const city of ['taos','santa-fe']) {
-      events.push(...all.filter(row=>row.city===city && row.image && startsThisWeek(row,date,through) &&
+      events.push(...all.filter(row=>row.city===city && startsThisWeek(row,date,through) &&
         !['canceled','postponed'].includes(row.scheduleStatus) && !expired(row,activeAt))
         .sort((a,b)=>(b.priority||0)-(a.priority||0)||a.startDate.localeCompare(b.startDate)||a.title.localeCompare(b.title))
         .slice(0,4).map(({ ended,...row })=>row));
@@ -131,6 +132,7 @@ export function createNewsletter(editorial, settings, getPublications, fetcher=f
     const row=await issueByDate.get(date);
     if (!row) throw new IntakeError(404,'Roundup not found.');
     const contents=JSON.parse(row.contents);
+    contents.events=contents.events.map(withProgramPhoto);
     if (contents.artist) delete contents.artist.imageCredit;
     return { ...row,contents };
   }

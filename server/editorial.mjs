@@ -1,3 +1,4 @@
+import { programPhoto, withProgramPhoto } from './editorial-venues.mjs';
 import { publicImageText } from './publications.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -7,7 +8,13 @@ import { IntakeError } from './errors.mjs';
 import { mediaPathForCredit, recordUpload, updateSuppliedCredit } from './photo-credits.mjs';
 import { artistMarket, calendarFields, calendarSubmission, sponsorSubmission, denverTime, expired, offsetDate, startsThisWeek } from '../shared/editorial.mjs';
 
-const data = row => ({ ...row, draft: JSON.parse(row.draft), approved: row.approved ? JSON.parse(row.approved) : null });
+function data(row) {
+  const draft=JSON.parse(row.draft);
+  const approved=row.approved ? JSON.parse(row.approved) : null;
+  if (row.category!=='calendar' || !draft.feed) return {...row,draft,approved};
+  return {...row,draft:row.image_id ? draft : withProgramPhoto(draft),
+    approved:approved && withProgramPhoto(approved)};
+}
 const compare = (a,b) => Number(b.priority || 0) - Number(a.priority || 0) || a.startDate.localeCompare(b.startDate) || a.title.localeCompare(b.title);
 function approvedPhoto({ imageAlt, imageCredit }, imageId) {
   if (!imageId) return { image:'', imageAlt:'' };
@@ -15,11 +22,12 @@ function approvedPhoto({ imageAlt, imageCredit }, imageId) {
 }
 function calendarPublic(row, imageId) {
   const out = calendarFields.parse(row);
-  const picture=imageId ? approvedPhoto(row,imageId) :
-    row.feed && /^\/assets\/[a-z0-9-]+\.webp$/.test(row.image) ?
-      {image:row.image,imageAlt:row.imageAlt,imageCredit:row.imageCredit,imageSource:row.imageSource,venueGroup:row.venueGroup} : {};
-  if (!picture.image || !picture.imageAlt || !out.address || !out.admission || (!out.startTime && !out.hours)) {
-    throw new IntakeError(422,'Add an image, image description, street address, admission and visiting hours or a start time.');
+  const picture=row.feed && !imageId ? programPhoto(row) : approvedPhoto(row,imageId);
+  if ((!row.feed && !picture.image) || (picture.image && !picture.imageAlt)) {
+    throw new IntakeError(422,'Add an image and image description.');
+  }
+  if (!out.address || !out.admission || (!out.startTime && !out.hours)) {
+    throw new IntakeError(422,'Add a street address, admission and visiting hours or a start time.');
   }
   return { ...out, ...picture, priority:row.priority || 0 };
 }
@@ -117,8 +125,8 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
   // Only the trusted-feed worker can call this. Form submissions never carry a feed key.
   async function publishFeed(sourceKey, input, metadata) {
     if (!/^feed:[a-f0-9]{64}$/.test(sourceKey)) throw new Error('Invalid feed key.');
-    const { feed,image,imageAlt,imageCredit,imageSource,venueGroup }=metadata;
-    const draft={ ...calendarFields.parse(input),feed,image,imageAlt,imageCredit,imageSource,venueGroup,imageRights:false };
+    const {feed}=metadata;
+    const draft={ ...calendarFields.parse(input),feed,...programPhoto({...metadata,source:input.source}),imageRights:false };
     const approved=calendarPublic(draft,null);
     const fingerprint=digest(JSON.stringify(draft));
     return db.transaction(async()=>{
@@ -282,13 +290,13 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
     const when = denverTime(now);
     const rows = await readCalendar();
     const all = rows.map(row => {
-      const event = JSON.parse(row.approved);
-      event.imageAlt = publicImageText(event.imageAlt, event.title);
+      const event = withProgramPhoto(JSON.parse(row.approved));
+      event.imageAlt = event.image ? publicImageText(event.imageAlt, event.title) : '';
       event.imageCredit = publicImageText(event.imageCredit);
       return { ...event, id:row.id };
     });
     const end=offsetDate(day,count-1),through=offsetDate(day,366);
-    const upcoming = all.filter(row => row.image && row.imageAlt && row.admission && row.address &&
+    const upcoming = all.filter(row => row.admission && row.address &&
       (row.hours || row.startTime) && startsThisWeek(row,day,through) &&
       !expired(row,when) && !['canceled','postponed'].includes(row.scheduleStatus)).sort(compare);
     const week=upcoming.filter(row=>startsThisWeek(row,day,end));

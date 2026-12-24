@@ -273,5 +273,13 @@
     "imageSource": "https://harwoodmuseum.org/exhibition/esteban-cabeza-de-baca-el-fuego-de-la-tierra/",
     "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/lead-image-1.jpg",
     "imageStatus": "courtesy"
+  },
+  "https://www.okeeffemuseum.org/events/second-sunday-free-admission-2/": {
+    "image": "/assets/event-okeeffe-second-sunday-1c1f02ca7cf0.webp",
+    "imageAlt": "Visitors gather around framed artworks in a gallery at the Georgia O’Keeffe Museum.",
+    "imageCredit": "Georgia O’Keeffe Museum · Second Sunday: Free NM Admission",
+    "imageSource": "https://www.okeeffemuseum.org/events/second-sunday-free-admission-2/",
+    "originalUrl": "https://www.okeeffemuseum.org/wp-content/uploads/2026/12/DSC4370-2-4-1024x678.png",
+    "imageStatus": "source"
   }
 }

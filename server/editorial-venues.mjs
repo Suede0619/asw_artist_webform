@@ -2,39 +2,22 @@ import programImages from './editorial/event-images.json' with { type: 'json' };
 import sources from './editorial/sources.json' with {type:'json'};
 import { calendarFields, denverTime, expired } from '../shared/editorial.mjs';
 
-// These are the catalog's credited photos of the presenting institutions.
 // A remote event page is evidence of a program, never a license to use its images.
 const venues={
   'harwoodmuseum.org':{
-    image:'/assets/taos-harwood-museum-of-art-35b061f43743.webp',
-    imageAlt:'The octagonal Agnes Martin Gallery at the Harwood Museum of Art.',
-    imageCredit:'Harwood Museum of Art · © Brad Trone',
-    imageSource:'https://harwoodmuseum.org/wp-content/uploads/Agnes-Martin-by-Brad-Trone-1-FOR-WEBSITE.jpg',
     address:'238 Ledoux Street, Taos, NM 87571',
     hours:'Wednesday–Sunday, 11 am–5 pm. Check holiday hours.',
     admission:'$15 adults, $12 seniors, $8 students and teachers. Free for visitors 18 and under.',
   },
   'www.sitesantafe.org':{
-    image:'/assets/santa-fe-site-santa-fe-f3292d10b414.webp',
-    imageAlt:'The folded metal exterior of SITE SANTA FE in the Railyard.',
-    imageCredit:'SITE SANTA FE',
-    imageSource:'https://www.sitesantafe.org/en/plan-your-visit/',
     address:'1606 Paseo de Peralta, Santa Fe, NM 87501',
     hours:'Thursday–Monday, 10 am–5 pm. Open until 7 pm Friday. Check holiday hours.',
     admission:'Free',
   },
   'tcataos.org':{
-    image:'/assets/taos-taos-center-for-the-arts-b45b82d788a0.webp',
-    imageAlt:'The auditorium at Taos Center for the Arts from near the stage.',
-    imageCredit:'Taos Center for the Arts',
-    imageSource:'https://tcataos.org/about/',
     address:'145 Paseo del Pueblo Norte, Taos, NM 87571',
   },
   'www.okeeffemuseum.org':{
-    image:'/assets/santa-fe-okeeffe-museum-b55ae92eb645.webp',
-    imageAlt:'The Georgia O’Keeffe Museum, presenter of this program.',
-    imageCredit:'Georgia O’Keeffe Museum · © Kristian Breeze',
-    imageSource:'https://www.okeeffemuseum.org/events/first-friday-19/',
     address:'217 Johnson Street, Santa Fe, NM 87501',
   },
 };
@@ -153,20 +136,34 @@ export function venueListing(input, info, now, detail='', images=[]) {
   row.summary=copyFor(row,input.venue,path);
   const result=calendarFields.safeParse(row);
   if (!result.success || !row.startTime && !row.hours) return null;
-  // Match the exact organizer URL. Never substitute the poster for a different program.
+  const metadata={feed:input.url,...programPhoto(row)};
   const photo=programImages[row.source];
-  if (photo) {
-    const {originalUrl,image,imageAlt,imageCredit,imageSource}=photo;
-    const metadata={feed:input.url,image,imageAlt,imageCredit,imageSource};
-    // The same event can have different images over time. Only supplement a
-    // provider credit when the organizer still identifies the reviewed file.
-    const observed=images.find(item=>item.photo===originalUrl && item.imageCredit);
-    if (photo.imageStatus==='source' && originalUrl && observed && !imageCredit.includes(observed.imageCredit)) {
-      const full=observed.imageCredit+' · '+imageCredit;
+  if (metadata.image && photo.imageStatus==='source') {
+    // Supplement attribution only when the organizer identifies the reviewed file.
+    const observed=images.find(item=>item.photo===photo.originalUrl && item.imageCredit);
+    if (observed && !metadata.imageCredit.includes(observed.imageCredit)) {
+      const full=observed.imageCredit+' · '+metadata.imageCredit;
       metadata.imageCredit=full.length<=180?full:observed.imageCredit;
     }
-    return { info:result.data, metadata };
   }
-  const {image,imageAlt,imageCredit,imageSource}=venue;
-  return { info:result.data,metadata:{feed:input.url,image,imageAlt,imageCredit,imageSource,venueGroup:input.venue} };
+  return { info:result.data, metadata };
+}
+
+// A program may have several showtimes, but a host or venue is never an image key.
+export function programPhoto(row) {
+  const photo=programImages[row.source];
+  if (!photo || !/^\/assets\/event-[a-z0-9-]+-[a-f0-9]{12}\.webp$/.test(photo.image) ||
+      !photo.imageAlt?.trim() || !photo.imageCredit?.trim() || !photo.imageStatus ||
+      !photo.originalUrl || !photo.imageSource) return {image:'',imageAlt:''};
+  const {image,imageAlt,imageCredit,imageSource}=photo;
+  // Keep staff corrections and supplemental credits only for that exact file.
+  if (row.image!==image) return {image,imageAlt,imageCredit,imageSource};
+  return {image,imageAlt:row.imageAlt||imageAlt,imageCredit:row.imageCredit||imageCredit,imageSource};
+}
+
+// Update old feed snapshots on read without overwriting decisions or private uploads.
+export function withProgramPhoto(row) {
+  if (row.image?.startsWith('/api/editorial/media/')) return row;
+  const {image,imageAlt,imageCredit,imageSource,venueGroup,...details}=row;
+  return {...details,...programPhoto(row)};
 }

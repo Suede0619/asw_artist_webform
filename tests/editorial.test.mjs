@@ -9,6 +9,7 @@ import { createApp } from '../server/app.mjs';
 import { loadConfig } from '../server/config.mjs';
 import { renderIssue, createNewsletter } from '../server/editorial-newsletter.mjs';
 import { mailchimpClient, stripePayments } from '../server/editorial-integrations.mjs';
+import programs from '../server/editorial/event-images.json' with {type:'json'};
 import { discoverCalendar, sourceEvents } from '../server/editorial-sources.mjs';
 import { denverTime, offsetDate, isIssueDate } from '../shared/editorial.mjs';
 
@@ -389,7 +390,7 @@ test('source checks retry temporary outages once and distinguish empty sources f
   assert.doesNotMatch(JSON.stringify(denied),/private error/);
 });
 
-test('only official calendar occurrences publish directly, with credit and stable IDs, and a staff decision sticks',async t=>{
+test('official calendar occurrences stay visible without venue photos, with stable IDs and staff decisions',async t=>{
   const f=await fixture(t);
   const settings=officialSettings();
   const day=offsetDate(local(),24);
@@ -404,9 +405,9 @@ test('only official calendar occurrences publish directly, with credit and stabl
   assert.equal(upcoming.length,1);
   const row=upcoming[0];
   assert.match(row.address,/Ledoux/);
-  assert.match(row.image,/^\/assets\/taos-harwood/);
-  assert.ok(row.imageCredit && row.imageAlt && row.imageSource);
-  assert.equal(row.venueGroup,'Harwood Museum of Art');
+  assert.equal(row.image,'');
+  assert.equal(row.imageAlt,'');
+  assert.ok(!row.imageCredit && !row.imageSource && !row.venueGroup);
   assert.equal((await f.editorial.get(row.id)).draft.imageRights,false);
   assert.equal(row.admission,'Free');
   assert.equal(row.startTime,'16:00');
@@ -433,7 +434,7 @@ test('only official calendar occurrences publish directly, with credit and stabl
   assert.equal((await f.change('/api/review/editorial/refresh',{})).status,401);
 });
 
-test('legacy approved-source drafts receive pictures, expired dates stay archived and form uploads remain private',async t=>{
+test('legacy approved-source drafts without pictures remain eligible, expired dates stay archived and form uploads remain private',async t=>{
   const f=await fixture(t);
   const settings=officialSettings();
   const day=offsetDate(local(),2);
@@ -452,10 +453,49 @@ test('legacy approved-source drafts receive pictures, expired dates stay archive
   const {upcoming,all}=await f.editorial.calendar();
   assert.equal(upcoming.length,1);
   assert.equal(all.length,2);
-  assert.ok(all.find(row=>row.ended).image);
+  assert.equal(all.find(row=>row.ended).image,'');
   assert.equal((await f.editorial.get(draft.id)).state,'pending');
   assert.equal((await f.editorial.get(rejected.id)).state,'declined');
   assert.ok(!JSON.stringify(all).includes('Form photographer'));
+});
+
+test('old feed photos resolve by program across the calendar, desk and roundup without replacing uploads',async t=>{
+  const f=await fixture(t);
+  const date=nextIssue();
+  const item=eventOn('lujan-gomez',date);
+  const photo=programs[item.url];
+  const settings=officialSettings();
+  await discoverCalendar(f.editorial,settings,new Date(),async()=>Response.json([item,eventOn('unmapped',date)]));
+  const {upcoming}=await f.editorial.calendar();
+  const event=upcoming.find(row=>row.source===item.url);
+  assert.equal(event.image,photo.image);
+  const legacy={image:'/assets/venue.webp',imageAlt:'Facade',imageCredit:'Venue',venueGroup:'Museum'};
+  for (const row of upcoming) {
+    const {draft,approved}=await f.editorial.get(row.id);
+    await f.db.prepare('UPDATE editorial_records SET draft=?,approved=? WHERE id=?')
+      .run(JSON.stringify({...draft,...legacy}),JSON.stringify({...approved,...legacy}),row.id);
+  }
+  const {upcoming:fixed}=await f.editorial.calendar();
+  assert.equal(fixed.length,2);
+  assert.ok(!JSON.stringify(fixed).includes('Facade'));
+  assert.equal(fixed.find(row=>row.id===event.id).imageCredit,photo.imageCredit);
+  assert.equal((await f.editorial.get(event.id)).draft.image,photo.image);
+  const weekly=createNewsletter(f.editorial,{origin:'https://example.test'},async()=>[]);
+  const issue=JSON.parse((await weekly.prepare(date)).contents);
+  assert.equal(issue.events.length,2);
+  const html=renderIssue(issue,{origin:'https://example.test'}).html;
+  assert.ok(html.includes(photo.image) && !html.includes('venue.webp'));
+  const empty=fixed.find(row=>!row.image);
+  const revise=async id=>f.editorial.decide(id,{revision:(await f.editorial.get(id)).revision,action:'revise'});
+  const pending=await revise(empty.id);
+  const cookie=await signIn(f);
+  const edited=await f.approve(empty.id,{revision:pending.revision},cookie);
+  assert.equal(edited.approved.image,'');
+  const replace=await revise(event.id);
+  const upload=await f.editorial.attach(event.id,replace.revision,image,'Actual show','Studio photographer');
+  assert.equal((await f.editorial.calendar()).upcoming.find(row=>row.id===event.id).image,photo.image);
+  await f.approve(event.id,{revision:upload.revision},cookie);
+  assert.equal((await f.editorial.calendar()).upcoming.find(row=>row.id===event.id).image,'/api/editorial/media/'+upload.image_id);
 });
 
 test('a healthy feed must omit an event for at least one day before removing it, and can restore the same ID',async t=>{
