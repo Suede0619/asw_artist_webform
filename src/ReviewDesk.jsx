@@ -1,7 +1,7 @@
 import { VisitSummary, WorkVisitSummary } from './ArtistVisits.jsx';
 import { PatronDesk } from './PatronDesk.jsx';
 import { EditorialDesk } from './EditorialDesk.jsx';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { request } from './api.mjs';
 import { categoryNames } from '../shared/artwork-taxonomy.mjs';
 import { Check, dateText, ErrorBox, Field, Panel, statuses, TextArea } from './ui.jsx';
@@ -201,7 +201,7 @@ function CallbackCard({ record, refresh }) {
 }
 
 export function ReviewDesk() {
-  const [linkedApplication] = useState(() => {
+  const [linkedApplication, setLinkedApplication] = useState(() => {
     const id = new URLSearchParams(window.location.search).get('application');
     return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id || '') ? id : null;
   });
@@ -214,7 +214,11 @@ export function ReviewDesk() {
   });
   const [revision,setRevision] = useState(0);
   const [status,setStatus] = useState('');
+  // A request for an earlier section must not replace the current selection.
+  const selection = useRef(0);
   function navigate(key) {
+    selection.current++;
+    setLoading(false);
     setSection(key);setApplication(null);setError(null);
     history.replaceState(null,'',location.pathname+(key==='submissions'?'':'?section='+key));
   }
@@ -223,13 +227,26 @@ export function ReviewDesk() {
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(false);
   async function refresh() {
-    const data = await request('/review');
+    const current = selection.current;
+    let data;
+    try {
+      data = await request('/review');
+    } catch (failure) {
+      if (current !== selection.current) return false;
+      if (failure.status === 401 && dashboard) {
+        leaveDesk();
+        return false;
+      }
+      throw failure;
+    }
+    if (current !== selection.current) return false;
     if (section==='editorial' && !data.editorialEnabled || section==='patrons' && !data.patronsEnabled)navigate('submissions');
     setDashboard(data);
-    setSignedOut(false);
+    return true;
   }
   async function enter() {
-    await refresh();
+    if (!await refresh()) return;
+    setSignedOut(false);
     if (linkedApplication) await open(linkedApplication);
   }
   useEffect(() => {
@@ -239,15 +256,20 @@ export function ReviewDesk() {
     });
   }, []);
   async function open(id) {
+    const current = ++selection.current;
     setError(null);
     setLoading(true);
     try {
-      setApplication(await request('/review/applications/' + id));
+      const record = await request('/review/applications/' + id);
+      if (current !== selection.current) return;
+      setApplication(record);
       history.replaceState(null,'',location.pathname+'?application='+encodeURIComponent(id));
     } catch (failure) {
-      setError(failure);
+      if (current !== selection.current) return;
+      if (failure.status === 401) leaveDesk();
+      else setError(failure);
     } finally {
-      setLoading(false);
+      if (current === selection.current) setLoading(false);
     }
   }
   async function retry(id) {
@@ -258,14 +280,21 @@ export function ReviewDesk() {
       setError(failure);
     }
   }
+  function leaveDesk() {
+    navigate('submissions');
+    setLinkedApplication(null);
+    setFilter('');
+    setStatus('');
+    setDashboard(null);
+    setSignedOut(true);
+  }
   async function logout() {
     try {
       await request('/review/logout', 'POST');
-      setApplication(null);
-      setDashboard(null);
-      setSignedOut(true);
+      leaveDesk();
     } catch (failure) {
-      setError(failure);
+      if (failure.status === 401) leaveDesk();
+      else setError(failure);
     }
   }
   if (signedOut) return <Login onLogin={enter} />;
@@ -294,12 +323,11 @@ export function ReviewDesk() {
         <button className="button secondary" type="button" onClick={async () => {
           setError(null);
           try {
-            await refresh();
+            if (!await refresh()) return;
             setRevision(n=>n+1);
             if (application) await open(application.id);
           } catch (failure) {
-            if (failure.status===401) { setSignedOut(true);setDashboard(null);setApplication(null); }
-            else setError(failure);
+            setError(failure);
           }
         }}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M20 10a8.25 8.25 0 1 0-.65 5.7" /></svg>
@@ -329,7 +357,9 @@ export function ReviewDesk() {
     {section === 'submissions' && (application ?
       <ApplicationReview key={application.id} item={application} close={() => navigate('submissions')}
         change={async (action, note, clearance) => {
+          const current = selection.current;
           const item = await request('/review/applications/' + application.id, 'POST', { revision: application.revision, action, note, clearance });
+          if (current !== selection.current) return;
           setApplication(item);
           try {
             await refresh();

@@ -255,6 +255,8 @@ function EditApplication({ application, onSubmitted }) {
     } else navigate('review');
     requestAnimationFrame(() => {
       const target = document.getElementById(first) || document.getElementById('step-errors');
+      const group = target?.closest('details');
+      if (group) group.open = true;
       target?.focus();
     });
   }

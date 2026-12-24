@@ -12,6 +12,16 @@ In the ART workspace, follow `../../AGENTS.md` and `../AGENTS.md`. Before report
 
 Use fictional data for testing. Contact details, originals, logs, test credentials and backups belong in private ignored storage. The artist owns their draft. Staff approval writes a separate public version with approved media and public contact fields. Verify that a sale or withdrawal removes the applicable work or profile. Keep the artist and staff session boundaries intact. Run the build and relevant API and browser tests before publishing changes.
 
+## Five passes for a full site review
+
+Use fictional records and isolated local storage for each branch. Keep test mail in the local spool, use simulated payments and leave hosted records untouched. For a full review, record the routes, viewport sizes, checks, failures, fixes and remaining gaps in the private work log.
+
+1. Build the application and follow the artist and staff workflows. Cover drafts, private links, publication, corrections, callbacks, editorial review, patron activity and the checkout paths enabled in that environment.
+2. Check layout and content on narrow phones, landscape phones, tablets and desktop. Include a 320 px viewport, long entries, an empty queue and an open record. Verify labels, dates, photos and action placement.
+3. Test errors and recovery. Try a bad upload, invalid details, a failed save and a delayed response. Confirm that only approved visit details and work locations appear in the catalog.
+4. Navigate with the keyboard. Check focus after validation, accessible labels, panel controls and session changes. Switch sections while a request is pending. After sign-out, verify that a late response cannot restore a private view.
+5. Rebuild after fixes. Run `npm run build`, `npm test` and `npm run test:browser`. Repeat failed cases and check the paired catalog when public data changes. Record simulated checks separately from hosted or physical-device tests. Update the affected guides under the documentation rule above.
+
 ## Live curator email and paired releases
 
 The live artist invitation is at [artist.artsouthwest.com](https://artist.artsouthwest.com/?campaign=taos-artists). It welcomes collectors and tourists. Email campaign copy is maintained privately and Mailchimp campaign sending is separate from transactional SMTP.
