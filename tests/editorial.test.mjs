@@ -63,6 +63,19 @@ async function signIn(f) {
   return r.headers.get('set-cookie').split(';')[0];
 }
 
+test('production labels stay in the calendar record and off public images',async t=>{
+  const f=await fixture(t);
+  const cookie=await signIn(f);
+  const imageCredit='AI-generated image · Example Studio';
+  const item=await submit(f,'calendar',values({imageCredit,imageAlt:'AI illustration'}));
+  await f.approve(item.id,{},cookie);
+  const [shown]=(await f.editorial.calendar()).all;
+  assert.equal(shown.imageCredit,undefined);
+  assert.equal(shown.imageAlt,shown.title);
+  const row=await f.db.prepare('SELECT approved FROM editorial_records WHERE id=?').get(item.id);
+  assert.equal(JSON.parse(row.approved).imageCredit,imageCredit);
+});
+
 test('a public submission is private until approval and leaves the rolling window after it ends',async t=>{
   const f=await fixture(t);
   const key=randomUUID();
