@@ -121,7 +121,6 @@ function Entry({ item, records, refresh, catalogOrigin }) {
     <section className="ed-preview" aria-label={calendar?'Event preview':'Sponsor preview'}>
       {image&&<figure>
         <img className="editorial-preview-image" src={image} alt={entry.imageAlt||'Proposed editorial image'}/>
-        {entry.imageCredit&&<figcaption>{entry.imageCredit}</figcaption>}
       </figure>}
       <div>
         {calendar&&<p className="ed-preview-kind">{kinds[entry.kind]} · {cities[entry.city]}
@@ -145,6 +144,7 @@ function Entry({ item, records, refresh, catalogOrigin }) {
       <div><dt>Photo permission</dt><dd>{!image?'No photo attached':item.image_id?
         (view.imageRights?'Declared':'Needs clearance'):view.venueGroup?'Catalog venue photo':'Image from event source'}</dd></div>
       {entry.imageAlt&&<div><dt>Image description</dt><dd>{entry.imageAlt}</dd></div>}
+      {entry.imageCredit&&<div><dt>Image credit</dt><dd>{entry.imageCredit}</dd></div>}
       {item.review_note&&<div><dt>Last review note</dt><dd>{item.review_note}</dd></div>}
       <div><dt>Reference</dt><dd>{item.id.slice(0,8).toUpperCase()}</dd></div>
     </dl>

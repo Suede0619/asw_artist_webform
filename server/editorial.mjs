@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { assetDirectory, prepareImage, writeAsset } from './media.mjs';
 import { digest, sameSecret } from './security.mjs';
 import { IntakeError } from './errors.mjs';
+import { mediaPathForCredit, recordUpload, updateSuppliedCredit } from './photo-credits.mjs';
 import { artistMarket, calendarFields, calendarSubmission, sponsorSubmission, denverTime, expired, offsetDate, startsThisWeek } from '../shared/editorial.mjs';
 
 const data = row => ({ ...row, draft: JSON.parse(row.draft), approved: row.approved ? JSON.parse(row.approved) : null });
@@ -44,11 +45,13 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
   }
   async function savePhoto(bytes) {
     const prepared = await prepareImage(bytes);
-    return media ? media.write(bytes, prepared) : writeAsset(config.dataDir, bytes, prepared);
+    const imageId = await (media ? media.write(bytes, prepared) : writeAsset(config.dataDir, bytes, prepared));
+    return {imageId,embedded:prepared.embedded};
   }
   async function removeUnused(id) {
     if (await db.prepare('SELECT id FROM editorial_records WHERE image_id=? OR approved_image_id=?').get(id,id)) return;
     await (media ? media.remove(id) : rm(assetDirectory(config.dataDir,id), { force:true, recursive:true }));
+    await db.prepare('DELETE FROM photo_credits WHERE image=?').run(mediaPathForCredit('calendar',id));
   }
   async function submit(category, input, bytes, key) {
     const fields = (category === 'sponsor' ? sponsorSubmission : calendarSubmission).parse(input);
@@ -62,13 +65,16 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
     const previous = await byKey.get(sourceKey);
     const response = record => ({ id:record.id, ...(category === 'sponsor' ? { token:privateToken(record.id) } : {}) });
     if (previous) return response(previous);
-    const imageId = bytes ? await savePhoto(bytes) : null;
+    const {imageId,embedded} = await savePhoto(bytes);
     try {
       return await db.transaction(async () => {
         const id = randomUUID();
         const when = Date.now();
         const saved = await insert.run(id,sourceKey,category,JSON.stringify(fields),imageId,when,when);
-        if (saved.changes) await audit.run(id,'submitter','submitted','',when);
+        if (saved.changes) {
+          await recordUpload(db,{kind:category,id:imageId,credit:fields.imageCredit,embedded});
+          await audit.run(id,'submitter','submitted','',when);
+        }
         return response(await byKey.get(sourceKey));
       });
     } finally {
@@ -157,13 +163,14 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
     });
   }
   async function attach(id, revision, file, alt, credit, { source = '' } = {}) {
-    const imageId = await savePhoto(file);
+    const {imageId,embedded} = await savePhoto(file);
     let previousImage;
     try {
       await db.transaction(async () => {
         const record = await get(id);
         if (record.revision !== revision || record.state !== 'pending') throw new IntakeError(409, 'Refresh the review and try again.');
         previousImage=record.image_id;
+        await recordUpload(db,{kind:record.category,id:imageId,credit,embedded,source});
         const next = { ...record.draft,imageAlt:alt,imageCredit:credit,imageRights:!source,imageSource:source };
         await db.prepare('UPDATE editorial_records SET image_id=?,draft=?,revision=revision+1,updated_at=? WHERE id=?')
           .run(imageId,JSON.stringify(next),Date.now(),id);
@@ -242,6 +249,7 @@ export function createEditorial({ db, config, media, imageResponse, cacheCalenda
             .run(issueDate,id,choice.revision+1,config.editorial.sponsorPrice,now,expiresAt);
         }
         approvedImage = record.image_id;
+        if (approvedImage) await updateSuppliedCredit(db,record.category,approvedImage,approved.imageCredit);
       }
       if (state === 'withdrawn') {
         approved = null;

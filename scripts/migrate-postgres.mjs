@@ -17,7 +17,8 @@ try {
   await client.query('CREATE TABLE IF NOT EXISTS asw_schema_migrations (version integer PRIMARY KEY)');
   for (const [version, file] of [[1, '001-intake.sql'], [2, '002-editorial.sql'], [3, '003-editorial-delivery.sql'], [4, '004-mobile-visit.sql'], [5, '005-art-stripe-sandbox.sql'],
       [11, '011-directory-rosters.sql'],
-      [12, '012-artwork-taxonomy.sql']]) {
+      [12, '012-artwork-taxonomy.sql'],
+      [13, '013-photo-credits.sql']]) {
     if ((await client.query('SELECT 1 FROM asw_schema_migrations WHERE version=$1', [version])).rowCount) continue;
     await client.query(await readFile(new URL('../server/schema/' + file, import.meta.url), 'utf8'));
     await client.query('INSERT INTO asw_schema_migrations(version) VALUES($1)', [version]);

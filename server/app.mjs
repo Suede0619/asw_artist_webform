@@ -9,6 +9,7 @@ import { normalizeTag, MAX_TAG_LENGTH } from '../shared/artwork-taxonomy.mjs';
 import { suggestTags } from './artwork-taxonomy.mjs';
 import { callbackSchema, campaignId, cleanEmail, MAX_BYTES, reportSchema, reviewerActionSchema, revisionSchema, saveSchema } from '../shared/intake.mjs';
 import { createStore } from './store.mjs';
+import { recordUpload } from './photo-credits.mjs';
 import { parsePublication } from './publications.mjs';
 import { createObjectMedia } from './object-media.mjs';
 import { IntakeError } from './errors.mjs';
@@ -275,6 +276,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
         }
         await db.prepare('INSERT INTO assets(id,app_id,request_key,role,format,width,height,bytes,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
           .run(storedId, id, key, role, prepared.format, prepared.width, prepared.height, prepared.bytes, Date.now());
+        await recordUpload(db,{kind:role,id:storedId,embedded:prepared.embedded});
         return { id: storedId, role, width: prepared.width, height: prepared.height, bytes: prepared.bytes };
       });
       adopted = record.id === storedId;

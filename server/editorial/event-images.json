@@ -3,198 +3,275 @@
     "image": "/assets/event-unearthing-futures-74d4a698764b.webp",
     "imageAlt": "A monumental adobe figure with outstretched arms stands beneath the trees in the Harwood courtyard.",
     "imageCredit": "Gabriel Chaile, Ella vendrá a pagarle todo, 2023. Courtesy of the artist. Photo by Brad Trone.",
-    "imageSource": "https://harwoodmuseum.org/exhibition/futuros/"
+    "imageSource": "https://harwoodmuseum.org/exhibition/futuros/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/resize-6.-Gabriel-Chaile.-Photo-by-Brad-Trone-scaled.jpg",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://www.sitesantafe.org/en/exhibitions/larry-bell-improvisations/": {
     "image": "/assets/event-larry-bell-144997634122.webp",
     "imageAlt": "Nested red glass walls cast translucent reflections across a red floor in a white gallery.",
     "imageCredit": "Larry Bell, Pacific Red II, 2017. Installation at SITE SANTA FE, 2026. Photo by Brad Trone.",
-    "imageSource": "https://www.sitesantafe.org/en/exhibitions/larry-bell-improvisations/"
+    "imageSource": "https://www.sitesantafe.org/en/exhibitions/larry-bell-improvisations/",
+    "originalUrl": "https://cdn.sanity.io/images/nbx48pes/production/9cea1620835d2b8a3ca488b4cc6325f131180596-2000x1334.jpg",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://www.sitesantafe.org/en/exhibitions/sara-genn-how-to-build-a-sky/": {
     "image": "/assets/event-sara-genn-26d871b337be.webp",
     "imageAlt": "Three long horizontal panels shift from lavender to blue-gray on a dark wall.",
     "imageCredit": "Sara Genn, How to Build a Sky. Installation at SITE SANTA FE, 2026. Photo by Brad Trone.",
-    "imageSource": "https://www.sitesantafe.org/en/exhibitions/sara-genn-how-to-build-a-sky/"
+    "imageSource": "https://www.sitesantafe.org/en/exhibitions/sara-genn-how-to-build-a-sky/",
+    "originalUrl": "https://cdn.sanity.io/images/nbx48pes/production/dc3c4b76bd9abbfcfba68d5187fe2a7b8a86973a-7307x4873.jpg?w=1600&fit=max&auto=format",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://www.sitesantafe.org/en/exhibitions/sayre-gomez-closed-forever/": {
     "image": "/assets/event-sayre-gomez-757093f9c30d.webp",
     "imageAlt": "A witch and ghost fly across a yellow moon on the gallery wall beside a narrow sculptural post.",
     "imageCredit": "Sayre Gomez, Living with Ghosts 2, 2026, and Totem 5, 2025. Installation at SITE SANTA FE, 2026. Photo by Brad Trone.",
-    "imageSource": "https://www.sitesantafe.org/en/exhibitions/sayre-gomez-closed-forever/"
+    "imageSource": "https://www.sitesantafe.org/en/exhibitions/sayre-gomez-closed-forever/",
+    "originalUrl": "https://cdn.sanity.io/images/nbx48pes/production/137a7ddefd2a238de90b19a56d67eee524f8b70a-2000x1334.jpg",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://www.okeeffemuseum.org/events/mair-closing-celebration-in-creativity-studio/": {
     "image": "/assets/event-mair-closing-218857c93613.webp",
     "imageAlt": "Visitors work around a craft table at the Mobile Artist-in-Residence open studio in October 2026.",
     "imageCredit": "Georgia O’Keeffe Museum · Mobile Artist-in-Residence Open Studio and Opening Celebration, October 29, 2026.",
-    "imageSource": "https://www.okeeffemuseum.org/events/mair-closing-celebration-in-creativity-studio/"
+    "imageSource": "https://www.okeeffemuseum.org/events/mair-closing-celebration-in-creativity-studio/",
+    "originalUrl": "https://www.okeeffemuseum.org/wp-content/uploads/2026/11/20261029_MAiROpenStudio-4-scaled.jpg",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/taos-mountain-dance-academy-the-velveteen-rabbit/": {
     "image": "/assets/event-velveteen-rabbit-2d2cc5830eab.webp",
     "imageAlt": "A toy rabbit sits among dolls in the Taos Mountain Dance Academy poster for The Velveteen Rabbit.",
     "imageCredit": "Taos Mountain Dance Academy · Program image via Taos Center for the Arts",
-    "imageSource": "https://tcataos.org/events/taos-mountain-dance-academy-the-velveteen-rabbit/"
+    "imageSource": "https://tcataos.org/events/taos-mountain-dance-academy-the-velveteen-rabbit/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/11/veezi-st00002004-291c343b.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/classes-mindful-moves-2/": {
     "image": "/assets/event-mindful-moves-0fabe386a55c.webp",
     "imageAlt": "Amani balances with raised arms on a forest path in the Mindful Moves class announcement.",
     "imageCredit": "Taos Center for the Arts · Mindful Moves with Amani",
-    "imageSource": "https://tcataos.org/events/classes-mindful-moves-2/"
+    "imageSource": "https://tcataos.org/events/classes-mindful-moves-2/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/12/CAL_StageGalleries_4x5_Mindful-Moves.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/the-muppet-christmas-carol/": {
     "image": "/assets/event-muppet-christmas-carol-be44df9c811b.webp",
     "imageAlt": "Characters from The Muppet Christmas Carol gather beneath falling snow in the film poster.",
     "imageCredit": "Disney · The Muppet Christmas Carol poster via Taos Center for the Arts",
-    "imageSource": "https://tcataos.org/events/the-muppet-christmas-carol/"
+    "imageSource": "https://tcataos.org/events/the-muppet-christmas-carol/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/11/veezi-st00001994-7a90ce65-1.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/the-only-living-pickpocket-in-new-york/": {
     "image": "/assets/event-only-living-pickpocket-accf3ee8f35c.webp",
     "imageAlt": "A man in a dark jacket stands against blurred city lights in the poster for The Only Living Pickpocket in New York.",
     "imageCredit": "Taos Center for the Arts · The Only Living Pickpocket in New York program image",
-    "imageSource": "https://tcataos.org/events/the-only-living-pickpocket-in-new-york/"
+    "imageSource": "https://tcataos.org/events/the-only-living-pickpocket-in-new-york/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/11/CAL_Big-Screen_4x5_The-Only-Living-Pickpocket-in-New-York.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/bitter-christmas/": {
     "image": "/assets/event-bitter-christmas-e8c503d6f2df.webp",
     "imageAlt": "Two women lean together in a scene from Bitter Christmas.",
     "imageCredit": "Taos Center for the Arts · Bitter Christmas program image",
-    "imageSource": "https://tcataos.org/events/bitter-christmas/"
+    "imageSource": "https://tcataos.org/events/bitter-christmas/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/11/CAL_Big-Screen_4x5_Bitter-Christmas-1.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/202rita-oconnells-christmas-eve-eve-espectacular/": {
     "image": "/assets/event-rita-oconnell-5b219bba7af7.webp",
     "imageAlt": "Illustrated Christmas Eve Eve Espectacular poster with a green dress, falling snow and a second figure on the right.",
     "imageCredit": "Taos Center for the Arts · Rita O’Connell’s Christmas Eve Eve Espectacular poster",
-    "imageSource": "https://tcataos.org/events/202rita-oconnells-christmas-eve-eve-espectacular/"
+    "imageSource": "https://tcataos.org/events/202rita-oconnells-christmas-eve-eve-espectacular/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/11/RitaXMAS2026_11X17-copy-scaled.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/movies-on-the-big-screen-behemoth/": {
     "image": "/assets/event-behemoth-5de399313f59.webp",
     "imageAlt": "A suited man holds a cello in the Behemoth! program image.",
     "imageCredit": "Taos Center for the Arts · Behemoth! program image",
-    "imageSource": "https://tcataos.org/events/movies-on-the-big-screen-behemoth/"
+    "imageSource": "https://tcataos.org/events/movies-on-the-big-screen-behemoth/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/12/CAL_Big-Screen_4x5_Behemoth.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/club-kid/": {
     "image": "/assets/event-club-kid-7041df053c49.webp",
     "imageAlt": "A figure in motion appears against a burst of yellow and pink light in the Club Kid poster.",
     "imageCredit": "Taos Center for the Arts · Club Kid program image",
-    "imageSource": "https://tcataos.org/events/club-kid/"
+    "imageSource": "https://tcataos.org/events/club-kid/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/12/CAL_Big-Screen_4x5_Club-Kid.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/max-gomez-friends-winter-26-concert/": {
     "image": "/assets/event-max-gomez-026f5932423b.webp",
     "imageAlt": "Green and cream concert poster for Max Gomez and Friends at Taos Center for the Arts on December 26.",
     "imageCredit": "Taos Center for the Arts · Max Gomez and Friends Winter ’26 poster",
-    "imageSource": "https://tcataos.org/events/max-gomez-friends-winter-26-concert/"
+    "imageSource": "https://tcataos.org/events/max-gomez-friends-winter-26-concert/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/11/veezi-timely-4c251cc4-8f22d17b-1.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/mindfulness-the-art-of-attention-w-amani/": {
     "image": "/assets/event-mindfulness-amani-905e32991127.webp",
     "imageAlt": "Amani sits cross-legged beneath a tree in an announcement for The Art of Attention.",
     "imageCredit": "Taos Center for the Arts · Mindfulness, The Art of Attention with Amani",
-    "imageSource": "https://tcataos.org/events/mindfulness-the-art-of-attention-w-amani/"
+    "imageSource": "https://tcataos.org/events/mindfulness-the-art-of-attention-w-amani/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/11/CAL_4x5_Comm-Class_Attention-Amani-1.webp",
+    "imageStatus": "source"
   },
   "https://tcataos.org/events/paper-tiger/": {
     "image": "/assets/event-paper-tiger-226257f04f3a.webp",
     "imageAlt": "A woman looks over her shoulder in the Paper Tiger program image.",
     "imageCredit": "Taos Center for the Arts · Paper Tiger program image",
-    "imageSource": "https://tcataos.org/events/paper-tiger/"
+    "imageSource": "https://tcataos.org/events/paper-tiger/",
+    "originalUrl": "https://tcataos.org/wp-content/uploads/2026/12/CAL_Big-Screen_4x5_Paper-Tiger-1.webp",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/slow-art/var/ri-6.l-L1": {
     "image": "/assets/event-slow-art-a4fa11a9a876.webp",
     "imageAlt": "A close view of dry, cracked earth for the Harwood Museum’s Slow Art series.",
     "imageCredit": "Harwood Museum of Art · Slow Art",
-    "imageSource": "https://harwoodmuseum.org/events/slow-art/var/ri-6.l-L1"
+    "imageSource": "https://harwoodmuseum.org/events/slow-art/var/ri-6.l-L1",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/Mud_Banner.jpg",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/exhibition-tour-thur2/": {
     "image": "/assets/event-exhibition-tour-3b13c9e98010.webp",
     "imageAlt": "Large metal doors part inside an installation of earthen walls and steel at the Harwood.",
     "imageCredit": "rafa esparza, one day the machines stopped…, 2026. Courtesy of the artist and Commonwealth and Council. Photo by Brad Trone.",
-    "imageSource": "https://harwoodmuseum.org/events/exhibition-tour-thur2/"
+    "imageSource": "https://harwoodmuseum.org/events/exhibition-tour-thur2/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/resize3a.-rafa-esparza.-Photo-by-Brad-Trone-scaled.jpg",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://harwoodmuseum.org/events/futuros-book-launch/": {
     "image": "/assets/event-futuros-book-d8b0b58401de.webp",
     "imageAlt": "A pale book cover with a narrow photograph of earthen texture across its top third.",
     "imageCredit": "Harwood Museum of Art · Unearthing Futures / Desenterrando Futuros publication",
-    "imageSource": "https://harwoodmuseum.org/events/futuros-book-launch/"
+    "imageSource": "https://harwoodmuseum.org/events/futuros-book-launch/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/Unearthing-Futures-3-quarter-cover-mock.png",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/exhibition-tour-thur2/var/ri-1.l-L1": {
     "image": "/assets/event-exhibition-tour-3b13c9e98010.webp",
     "imageAlt": "Large metal doors part inside an installation of earthen walls and steel at the Harwood.",
     "imageCredit": "rafa esparza, one day the machines stopped…, 2026. Courtesy of the artist and Commonwealth and Council. Photo by Brad Trone.",
-    "imageSource": "https://harwoodmuseum.org/events/exhibition-tour-thur2/var/ri-1.l-L1"
+    "imageSource": "https://harwoodmuseum.org/events/exhibition-tour-thur2/var/ri-1.l-L1",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/resize3a.-rafa-esparza.-Photo-by-Brad-Trone-scaled.jpg",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://harwoodmuseum.org/events/lujan-gomez/": {
     "image": "/assets/event-lujan-gomez-1a69897a5579.webp",
     "imageAlt": "A portrait of Deborah Lujan outdoors beside a tree, with mountains beyond.",
     "imageCredit": "Harwood Museum of Art · Deborah Lujan in Conversation with Inez Russell Gomez",
-    "imageSource": "https://harwoodmuseum.org/events/lujan-gomez/"
+    "imageSource": "https://harwoodmuseum.org/events/lujan-gomez/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/Screenshot-2026-09-25-at-3.46.26-PM.jpg",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/romantic-valentine/": {
     "image": "/assets/event-romantic-valentine-cdce7f04a04b.webp",
     "imageAlt": "Three portraits of Jeffrey Brooks, Elizabeth Baker and Judith Gordon for Romantic Valentine.",
     "imageCredit": "Harwood Museum of Art · Romantic Valentine program image",
-    "imageSource": "https://harwoodmuseum.org/events/romantic-valentine/"
+    "imageSource": "https://harwoodmuseum.org/events/romantic-valentine/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/Feb-2026-collage-1-768x768-1.jpg",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/romantic-valentine-sun/": {
     "image": "/assets/event-romantic-valentine-cdce7f04a04b.webp",
     "imageAlt": "Three portraits of Jeffrey Brooks, Elizabeth Baker and Judith Gordon for Romantic Valentine.",
     "imageCredit": "Harwood Museum of Art · Romantic Valentine program image",
-    "imageSource": "https://harwoodmuseum.org/events/romantic-valentine-sun/"
+    "imageSource": "https://harwoodmuseum.org/events/romantic-valentine-sun/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/Feb-2026-collage-1-768x768-1.jpg",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/slow-art/var/ri-7.l-L1": {
     "image": "/assets/event-slow-art-a4fa11a9a876.webp",
     "imageAlt": "A close view of dry, cracked earth for the Harwood Museum’s Slow Art series.",
     "imageCredit": "Harwood Museum of Art · Slow Art",
-    "imageSource": "https://harwoodmuseum.org/events/slow-art/var/ri-7.l-L1"
+    "imageSource": "https://harwoodmuseum.org/events/slow-art/var/ri-7.l-L1",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/Mud_Banner.jpg",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/exhibition-tour-thur2/var/ri-2.l-L1": {
     "image": "/assets/event-exhibition-tour-3b13c9e98010.webp",
     "imageAlt": "Large metal doors part inside an installation of earthen walls and steel at the Harwood.",
     "imageCredit": "rafa esparza, one day the machines stopped…, 2026. Courtesy of the artist and Commonwealth and Council. Photo by Brad Trone.",
-    "imageSource": "https://harwoodmuseum.org/events/exhibition-tour-thur2/var/ri-2.l-L1"
+    "imageSource": "https://harwoodmuseum.org/events/exhibition-tour-thur2/var/ri-2.l-L1",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/resize3a.-rafa-esparza.-Photo-by-Brad-Trone-scaled.jpg",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://harwoodmuseum.org/events/a-cello-extravaganza/": {
     "image": "/assets/event-cello-extravaganza-964b4c937c38.webp",
     "imageAlt": "Five musicians pose with their cellos in a collage for A Cello Extravaganza.",
     "imageCredit": "Harwood Museum of Art · A Cello Extravaganza program image",
-    "imageSource": "https://harwoodmuseum.org/events/a-cello-extravaganza/"
+    "imageSource": "https://harwoodmuseum.org/events/a-cello-extravaganza/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/March-2026-collage-768x768-1.jpg",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/a-cello-extravaganza-sun/": {
     "image": "/assets/event-cello-extravaganza-964b4c937c38.webp",
     "imageAlt": "Five musicians pose with their cellos in a collage for A Cello Extravaganza.",
     "imageCredit": "Harwood Museum of Art · A Cello Extravaganza program image",
-    "imageSource": "https://harwoodmuseum.org/events/a-cello-extravaganza-sun/"
+    "imageSource": "https://harwoodmuseum.org/events/a-cello-extravaganza-sun/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/March-2026-collage-768x768-1.jpg",
+    "imageStatus": "source"
   },
   "https://harwoodmuseum.org/events/cooper-opening/": {
     "image": "/assets/event-cooper-light-works-73f9aa7cd82f.webp",
     "imageAlt": "Blue light meets a violet glow along the corner of a room.",
-    "imageCredit": "Ron Cooper, Corner Volume (detail), 2011 / 2026, glass and fluorescent light. Courtesy of the artist.",
-    "imageSource": "https://harwoodmuseum.org/events/cooper-opening/"
+    "imageCredit": "Ron Cooper, Corner Volume (detail), 2011 / 2026, glass and fluorescent light. Courtesy of the artist. © Angela Colonna.",
+    "imageSource": "https://harwoodmuseum.org/events/cooper-opening/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/roy-cooper-banner.jpg",
+    "imageStatus": "copyright",
+    "imageCopyrightHolder": "Angela Colonna"
   },
   "https://harwoodmuseum.org/events/cooper-preview/": {
     "image": "/assets/event-cooper-preview-7afe3f93606c.webp",
     "imageAlt": "A spotlight creates a glowing crescent on the wall behind a standing projector.",
     "imageCredit": "Ron Cooper, Flip Circle, 1971 / 2026, framing projector and glass. Courtesy of the artist.",
-    "imageSource": "https://harwoodmuseum.org/events/cooper-preview/"
+    "imageSource": "https://harwoodmuseum.org/events/cooper-preview/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/ron-cooper-4.jpg",
+    "imageStatus": "courtesy"
   },
   "https://harwoodmuseum.org/events/cooper-talk/": {
     "image": "/assets/event-cooper-light-works-73f9aa7cd82f.webp",
     "imageAlt": "Blue light meets a violet glow along the corner of a room.",
-    "imageCredit": "Ron Cooper, Corner Volume (detail), 2011 / 2026, glass and fluorescent light. Courtesy of the artist.",
-    "imageSource": "https://harwoodmuseum.org/events/cooper-talk/"
+    "imageCredit": "Ron Cooper, Corner Volume (detail), 2011 / 2026, glass and fluorescent light. Courtesy of the artist. © Angela Colonna.",
+    "imageSource": "https://harwoodmuseum.org/events/cooper-talk/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/roy-cooper-banner.jpg",
+    "imageStatus": "copyright",
+    "imageCopyrightHolder": "Angela Colonna"
   },
   "https://harwoodmuseum.org/exhibition/ron-cooper-light-works/": {
     "image": "/assets/event-cooper-light-works-73f9aa7cd82f.webp",
     "imageAlt": "Blue light meets a violet glow along the corner of a room.",
-    "imageCredit": "Ron Cooper, Corner Volume (detail), 2011 / 2026, glass and fluorescent light. Courtesy of the artist.",
-    "imageSource": "https://harwoodmuseum.org/exhibition/ron-cooper-light-works/"
+    "imageCredit": "Ron Cooper, Corner Volume (detail), 2011 / 2026, glass and fluorescent light. Courtesy of the artist. © Angela Colonna.",
+    "imageSource": "https://harwoodmuseum.org/exhibition/ron-cooper-light-works/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/roy-cooper-banner.jpg",
+    "imageStatus": "copyright",
+    "imageCopyrightHolder": "Angela Colonna"
   },
   "https://harwoodmuseum.org/exhibition/diego-medina-blue-thunder/": {
     "image": "/assets/event-blue-thunder-79b9d110bd0c.webp",
     "imageAlt": "A narrow streak of pink light hovers over layered blue hills beneath heavy clouds.",
     "imageCredit": "Diego Medina, I will return, 2025, oil on linen. Courtesy of the artist and smoke the moon. Photo by Brad Trone.",
-    "imageSource": "https://harwoodmuseum.org/exhibition/diego-medina-blue-thunder/"
+    "imageSource": "https://harwoodmuseum.org/exhibition/diego-medina-blue-thunder/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/leadimage1.jpg",
+    "imageStatus": "photographer",
+    "imagePhotographer": "Brad Trone"
   },
   "https://harwoodmuseum.org/exhibition/esteban-cabeza-de-baca-el-fuego-de-la-tierra/": {
     "image": "/assets/event-el-fuego-de-la-tierra-9324b1a0d980.webp",
     "imageAlt": "Vivid green and blue marks cut across reddish-brown layers in a painting of a Southwestern landscape.",
     "imageCredit": "Esteban Cabeza de Baca, How Mora, New Mexico Banned Fracking, 2022, acrylic on canvas. Courtesy of the artist and Garth Greenan Gallery.",
-    "imageSource": "https://harwoodmuseum.org/exhibition/esteban-cabeza-de-baca-el-fuego-de-la-tierra/"
+    "imageSource": "https://harwoodmuseum.org/exhibition/esteban-cabeza-de-baca-el-fuego-de-la-tierra/",
+    "originalUrl": "https://harwoodmuseum.org/wp-content/uploads/lead-image-1.jpg",
+    "imageStatus": "courtesy"
   }
 }

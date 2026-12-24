@@ -30,7 +30,6 @@
 .ed-preview:has(figure) { grid-template-columns:minmax(0,2fr) minmax(0,3fr); }
 .ed-preview figure { margin:0; }
 .ed-preview .editorial-preview-image { width:100%; max-height:21rem; object-fit:contain; }
-.ed-preview figcaption { margin-top:.5rem; font-size:var(--text-small); color:var(--muted); }
 .editorial-review .editorial-facts { padding-bottom:1rem; border-bottom:1px solid var(--rule); }
 .editorial-review :is(input,textarea,select,form,.field-grid) { min-width:0; }
 .editorial-review .ed-confirm { padding:1rem; border-left:3px solid var(--clay); background:var(--paper); }

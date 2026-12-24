@@ -6,7 +6,7 @@ const config = loadConfig();
 const { app, db, outbox } = createApp(config);
 if (config.databaseUrl) {
   try {
-    const version = await db.prepare('SELECT version FROM asw_schema_migrations WHERE version=12').get();
+    const version = await db.prepare('SELECT version FROM asw_schema_migrations WHERE version=13').get();
     if (!version) throw new Error('The Postgres intake schema is missing.');
   } catch (error) {
     await db.close();

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { MAX_BYTES, MAX_PIXELS, MIN_EDGE } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
+import { embeddedCredit } from './photo-credits.mjs';
 
 export const MAX_ASSETS_PER_APPLICATION = 60;
 
@@ -42,7 +43,7 @@ export async function prepareImage(buffer) {
     }
     const preview = await pipeline.rotate().resize(1800, 1800, { fit: 'inside', withoutEnlargement: true })
       .flatten({ background: '#ffffff' }).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
-    return { format: metadata.format, width, height, bytes: buffer.length, preview };
+    return { format: metadata.format, width, height, bytes: buffer.length, preview, embedded:await embeddedCredit(buffer) };
   } catch (error) {
     if (error instanceof IntakeError) throw error;
     if (/pixel limit/i.test(error.message)) throw new IntakeError(413, 'Choose a photo of 52 megapixels or less.');

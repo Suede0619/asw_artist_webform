@@ -8,6 +8,7 @@ import { loadConfig } from '../server/config.mjs';
 import { cookie } from '../server/security.mjs';
 import { createPublicationFeed } from '../server/publications.mjs';
 import { reconcileDirectoryRosters } from '../server/directory-rosters.mjs';
+import { syncCatalogCredits } from '../server/photo-credits.mjs';
 
 process.umask(0o077);
 const host = process.env.HOST || '127.0.0.1';
@@ -147,7 +148,7 @@ if (renderer) {
     const query = new URL(req.originalUrl, catalogUrl).searchParams;
     let editorial = null;
     if (catalog.editorial) {
-      const needsCalendar = ['/', '/discover', '/routes', '/plan', '/saved'].includes(path) ||
+      const needsCalendar = ['/', '/discover', '/routes', '/plan', '/saved', '/photo-credits'].includes(path) ||
         /^\/(taos|santa-fe)(?:$|\/whats-on(?:\/|$))/.test(path);
       const date = /^\/weekly\/(\d{4}-\d{2}-\d{2})$/.exec(path)?.[1];
       const issueList = path === '/weekly' ? (await catalog.newsletter.list()).filter(issue=>issue.state==='sent') : [];
@@ -193,6 +194,10 @@ try {
   if (config.artStripe && !(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=5').get())) {
     throw new Error('Run the artwork checkout migration before enabling Stripe sandbox.');
   }
+  if (!(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=13').get())) {
+    throw new Error('Run the photo credit migration first.');
+  }
+  if (renderer) await syncCatalogCredits(catalog.db, config.catalogDir);
   await publications.refresh();
   await catalog.editorial?.calendar();
   if (renderer?.directoryRosters) {

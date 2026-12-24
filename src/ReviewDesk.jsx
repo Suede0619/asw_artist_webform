@@ -38,11 +38,10 @@ function Login({ onLogin }) {
 function PrivatePhotos({ images, portrait = false }) {
   if (!images?.length) return null;
   return <div className="staff-photos">
-    {images.map(({ id, credit, alt }) => <figure key={id}>
+    {images.map(({ id, alt }) => <figure key={id}>
       <a href={'/api/review/assets/' + id} target="_blank" rel="noreferrer">
         <img loading="lazy" src={'/api/review/assets/' + id} alt={alt || (portrait ? 'Artist portrait' : 'Artwork photo')} />
       </a>
-      {!portrait && <figcaption>{credit || 'Credit pending'}</figcaption>}
     </figure>)}
   </div>;
 }
@@ -96,6 +95,10 @@ function ApplicationReview({ item, close, change }) {
         <dt>Website use</dt><dd>{permissions.publicUse ? 'Artist opted in' : 'Artist confirmation needed'}</dd>
         <dt>Submission policy</dt><dd>{item.policyVersion || 'Draft only'}</dd>
         <dt>Limits and artwork credits</dt><dd>{permissions.limitations || 'None supplied'}</dd>
+        <dt>Artwork photo credits</dt>
+        <dd><ul>{works.flatMap(work=>(work.images || []).map((image,index)=>
+          <li key={work.id+'-'+image.id}>{work.title || 'Untitled work'} · Photo {index+1} · {image.credit || 'Credit pending'}</li>
+        ))}</ul></dd>
       </dl>
     </div>
     {works.map((work) => <article key={work.id} className="review-block">

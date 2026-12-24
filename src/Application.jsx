@@ -155,6 +155,17 @@ function WorkCard({ work, works, applicationId, index, count, active, toggle, ed
             <Check id={prefix + 'rights'} label="I can share this work and its photos for review."
               checked={work.rights} change={(value) => edit('rights', value)} error={issues[prefix + 'rights']} required />
           </fieldset>
+          {work.images.length > 0 && <fieldset className="media-section">
+            <legend>Artwork photo credits</legend>
+            {work.images.map((photo,i) => {
+              const id = prefix + 'image.' + i + '.credit';
+              return <Field key={photo.id} id={id} label={'Photo ' + (i+1) + ' credit'} value={photo.credit}
+                required maxLength={160} error={issues[id]} onChange={event => {
+                  const credit = event.target.value;
+                  edit('images', images => images.map(item => item.id === photo.id ? {...item,credit} : item));
+                }} />;
+            })}
+          </fieldset>}
         </div>
       </div>
       <div className="work-controls">
