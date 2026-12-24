@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { createStore } from '../server/store.mjs';
-import { recordUpload, updateSuppliedCredit, embeddedCredit, syncCatalogCredits } from '../server/photo-credits.mjs';
+import { illustrations, recordUpload, updateSuppliedCredit, embeddedCredit, syncCatalogCredits } from '../server/photo-credits.mjs';
 import programs from '../server/editorial/event-images.json' with {type:'json'};
 
 async function fixture(t) {
@@ -41,10 +41,16 @@ test('catalog import is repeatable, preserves license data and rejects missing e
   const item=Object.values(programs).find(p=>p.imagePhotographer);
   const venue={image:'/assets/a.webp',credit:'Example',kind:'landmark',status:'photographer',photographer:'Example',license:'CC BY-SA 4.0'};
   await writeFile(file,JSON.stringify({photoCredits:[venue],events:[item.image]}));
-  for(let i=0;i<2;i++)assert.equal(await syncCatalogCredits(db,dataDir),2);
-  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM photo_credits').get()).n,2);
+  for(let i=0;i<2;i++)assert.equal(await syncCatalogCredits(db,dataDir),2+illustrations.length);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM photo_credits').get()).n,2+illustrations.length);
   assert.equal((await db.prepare("SELECT license FROM photo_credits WHERE kind='landmark'").get()).license,venue.license);
   assert.equal((await db.prepare("SELECT photographer FROM photo_credits WHERE kind='event'").get()).photographer,item.imagePhotographer);
   await writeFile(file,JSON.stringify({photoCredits:[],events:['/assets/event-missing.webp']}));
   await assert.rejects(syncCatalogCredits(db,dataDir),/Missing event image credit/);
+});
+
+test('every intake photo is in the credit register',async()=>{
+  const files=await readdir(new URL('../public/',import.meta.url),{recursive:true});
+  const images=files.filter(file=>/\.(jpe?g|webp|avif|png)$/i.test(file) && file!=='ArtSouthwest-wordmark.png');
+  assert.deepEqual(images.map(file=>'/'+file).sort(),illustrations.map(i=>i.image).filter(image=>image.startsWith('/')).sort());
 });

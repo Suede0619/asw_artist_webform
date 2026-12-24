@@ -49,6 +49,16 @@ export async function updateSuppliedCredit(db,kind,id,credit) {
     .run(credit.trim(),mediaPathForCredit(kind,id),credit.trim());
 }
 
+// These originals ship outside the catalog release. The prototype's four
+// full-size works are distinct assets from the cards used in the live catalog.
+export const illustrations = [
+  { image:'/adobe-door.jpg', title:'Adobe Door' },
+  { image:'/studio-light.jpg', title:'Studio Light' },
+  ...['abstract','ceramic','landscape','sage'].map(name=>({
+    image:'https://suede0619.github.io/sw-arts-website/assets/'+name+'-study.webp',title:name+' study',
+  })),
+].map(({image,title})=>({image,kind:'illustration',status:'generated',credit:'ArtSouthwest · AI-generated '+title}));
+
 export async function catalogCredits(directory) {
   const {photoCredits,events} = JSON.parse(await readFile(join(directory,'photo-credits.json'),'utf8'));
   const byImage = new Map(Object.values(programs).map(item=>[item.image,item]));
@@ -59,7 +69,7 @@ export async function catalogCredits(directory) {
       status:item.imageStatus==='copyright'?'rights_holder':item.imageStatus,
       photographer:item.imagePhotographer, originalUrl:item.originalUrl});
   }
-  return photoCredits;
+  return [...photoCredits,...illustrations];
 }
 
 export async function syncCatalogCredits(db,directory) {
