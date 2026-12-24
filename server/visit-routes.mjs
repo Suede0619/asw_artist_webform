@@ -33,6 +33,11 @@ const route = z.object({
   const { map,originPoint, ...withoutLocation }=plan;
   return { ...withoutLocation, origin:'Your original starting point' };
 });
+// Manual stops on either kind of route use current approved listings for addresses.
+const manualStops=z.array(z.object({
+  day:z.iso.date(),href:listingPath,duration:z.number().int().min(5).max(720).optional(),
+  destination:z.union([z.enum(['studio','gallery']),z.string().max(260).regex(/^\/(?:taos|santa-fe)\/galleries\/[a-z0-9-]+$/)]).optional(),
+})).max(60);
 const preference = z.object({
   version: z.number().int().nonnegative(), state: z.object({
     decisions: z.record(z.string().max(260), z.enum(['saved','passed'])).default({}),
@@ -41,18 +46,14 @@ const preference = z.object({
       name:short, city:itineraryCity, interests:z.array(z.enum(['Gallery','Experience','Dining','Lodging','Event','Exhibition','Artwork'])).max(7),
     }).optional(),
     trips:z.array(z.object({
-      id:uuid,name:short.min(1),stops:z.array(z.object({
-        day:z.iso.date(),href:listingPath,duration:z.number().int().min(5).max(720).optional(),
-        // Resolve addresses from the current approved listing, never a saved copy.
-        destination:z.union([z.enum(['studio','gallery']),z.string().max(260).regex(/^\/(?:taos|santa-fe)\/galleries\/[a-z0-9-]+$/)]).optional(),
-      })).max(60),
+      id:uuid,name:short.min(1),stops:manualStops,
     })).max(24).optional(),
     plans: z.array(z.object({
       id: uuid, name: short, input: z.object({
         date:z.iso.date(), startTime:z.string().max(5), start:itineraryStart, city:itineraryCity.optional(),
         interests:z.array(routeCategory).max(6).optional(),
         hours:z.string().max(3), interest:z.enum(['mixed','art','history']), transport:z.enum(['walk','drive']),
-      }), plan: route, tomorrow: route.optional(),
+      }), plan: route, tomorrow: route.optional(), extraStops: manualStops.optional(),
     })).max(12).default([]),
   }),
 });
