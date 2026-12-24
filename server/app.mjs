@@ -137,6 +137,13 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     }));
   });
 
+  api.get('/visit-galleries', (_req, res) => {
+    const galleries = (config.visitGalleries ?? []).map(({ href, name, address, hours }) => ({
+      href, name, address, ...(hours && { hours }),
+    }));
+    res.json({ galleries });
+  });
+
   api.post('/visit', async (req, res) => {
     await requireRate(req, 'visit', 150);
     const { campaign, session } = eventRequest.parse(req.body);

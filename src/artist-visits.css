@@ -1,0 +1,20 @@
+.artist-visits { margin-top: 2rem; padding-top: 1.4rem; border-top: 1px solid var(--rule); }
+.artist-visits h3 { margin: 0 0 .35rem; font: 600 1.7rem/1.15 var(--serif); }
+.artist-visits .artist-columns { margin-top: 1rem; align-items: start; }
+.visit-panel { padding: clamp(.875rem, 2vw, 1.35rem); border: 1px solid var(--rule); background: var(--white); }
+.visit-panel h4, .work-visits legend { margin: 0; color: var(--forest); font: 600 1.4rem/1.18 var(--serif); }
+.visit-panel .check, .visit-consent .check { min-height: 2.75rem; padding-block: .625rem; }
+.visit-fields { padding-inline-start: 1rem; border-inline-start: 2px solid var(--rule); min-width: 0; }
+.visit-fields select, .visit-fields input:not([type='checkbox']) { min-width: 0; max-width: none; }
+.visit-fields select { text-overflow: ellipsis; }
+.visit-consent { margin-top: 1rem; }
+.visit-consent p { margin: 0; }
+.main-fields :is(.visit-panel, .visit-consent) .check-field:not(:has(> .field-error))::after { display: none; }
+.main-fields .visit-panel .field:not(:has(> .field-error))::after { min-block-size: 1lh; }
+.visit-summary { margin-block: 1rem; padding: 1rem 0; border-block: 1px solid var(--rule); }
+.visit-location { display: grid; gap: .2rem; overflow-wrap: anywhere; }
+.visit-summary .visit-location + strong { display: block; }
+.visit-summary .visit-location + :is(strong, .visit-location) { margin-top: .85rem; }
+.work-visits { padding-top: .5rem; }
+.work-visits legend { padding-inline: .4rem; }
+.work-visits p { margin-block: .5rem; }

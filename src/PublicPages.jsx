@@ -31,7 +31,7 @@ export function Landing() {
         <section className="invitation-prep" aria-labelledby="prep-title">
           <h2 id="prep-title">What to have ready</h2>
           <ul>
-            <li><strong>Your profile.</strong> A short bio, a portrait and your city and state. We’ll also ask for your email and phone number, which we keep private.</li>
+            <li><strong>Your profile.</strong> A short bio, a portrait and your city and state. We keep your submission email and phone private. You can also choose to publish studio or gallery visit details.</li>
             <li><strong>Three to five works for sale.</strong> For each, include a photo, title, description, medium, dimensions and retail price in US dollars. Tell us if a gallery handles the sale.</li>
             <li><strong>Artwork photos.</strong> Credit the photographer for each work, including yourself if you took the photo. Confirm you have permission to share the artwork and its photos on ArtSouthwest.</li>
           </ul>
@@ -162,6 +162,7 @@ export function Privacy() {
       <div>
         <h2>How we use your information</h2>
         <p>We use your contact details to return a call, send private submission links and follow up on work you share. We keep private contact details, draft text, permission records and original uploads in the submission system. Only cleared profile and work details and approved image copies appear in the catalog.</p>
+        <p>If you opt in, the public can see your studio address and hours, appointment contact or gallery details after approval. For appointment-only visits, enter a public contact and share your studio address privately when you confirm a visit.</p>
         <p>We count invitation visits and submissions to understand whether the form works. We do not use your call or submission to subscribe you to marketing email.</p>
       </div>
       <div>

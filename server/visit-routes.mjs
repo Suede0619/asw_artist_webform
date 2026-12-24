@@ -43,6 +43,8 @@ const preference = z.object({
     trips:z.array(z.object({
       id:uuid,name:short.min(1),stops:z.array(z.object({
         day:z.iso.date(),href:listingPath,duration:z.number().int().min(5).max(720).optional(),
+        // Resolve addresses from the current approved listing, never a saved copy.
+        destination:z.union([z.enum(['studio','gallery']),z.string().max(260).regex(/^\/(?:taos|santa-fe)\/galleries\/[a-z0-9-]+$/)]).optional(),
       })).max(60),
     })).max(24).optional(),
     plans: z.array(z.object({

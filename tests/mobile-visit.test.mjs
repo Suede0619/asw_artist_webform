@@ -130,8 +130,8 @@ test('signed-in routes preserve duration, catalog references and interests witho
   assert.ok(plan.stops.length>3);
   const state={decisions:{},plans:[{id:randomUUID(),name:'Saturday',input,plan}],
     trips:[{id:randomUUID(),name:'Art walk',stops:[
-      {day:input.date,href:'/taos/artists/artist-a',duration:45},
-      {day:input.date,href:'/taos/artists/artist-a/painting',duration:30}]}]};
+      {day:input.date,href:'/taos/artists/artist-a',destination:'studio',duration:45},
+      {day:input.date,href:'/taos/artists/artist-a/painting',destination:'/taos/galleries/house-of-fire',duration:30}]}]};
   const write=version=>request('/state',{owner:'buyer',method:'PUT',json:{version,state}});
   const response=await write(0);
   assert.equal(response.status,200,await response.text());
@@ -145,6 +145,9 @@ test('signed-in routes preserve duration, catalog references and interests witho
   assert.equal(record.input.location,undefined);
   assert.equal(record.plan.map,undefined);
   assert.equal(record.plan.originPoint,undefined);
+  state.trips[0].stops[0].destination='123 Example St';
+  assert.equal((await write(1)).status,400);
+  delete state.trips[0].stops[0].destination;
   state.trips[0].stops[0].href='https://example.test/taos/artists/artist-a';
   assert.equal((await write(1)).status,400);
 });
