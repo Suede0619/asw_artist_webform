@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  checkDraft, cleanEmail, emptyDraft, trustedLink, cents, POLICY_VERSION, campaignId, normalPhone, catalogMarket, artistCatalogUrl,
+  checkDraft, cleanEmail, emptyDraft, trustedLink, cents, POLICY_VERSION, campaignId, normalPhone, catalogMarket, artistCatalogUrl, publicVisit,
 } from '../shared/intake.mjs';
 import { IntakeError } from './errors.mjs';
 import { updateSuppliedCredit } from './photo-credits.mjs';
@@ -51,6 +51,7 @@ function reference(id) {
 
 export function publicProjection(application, timestamp, slug) {
   const { profile: p, works } = JSON.parse(application.draft);
+  const visit = publicVisit(p);
   const asset = ({ id, alt }, defaultAlt) => ({
     id, src: '/api/catalog/media/' + id, alt: alt?.trim() || defaultAlt,
   });
@@ -58,10 +59,12 @@ export function publicProjection(application, timestamp, slug) {
     slug, name: p.name.trim(), city: p.city.trim(), market:catalogMarket(p.city), region: p.region.trim(), bio: p.bio.trim(),
     pronouns: p.pronouns.trim() || null, website: trustedLink(p.website) || null,
     contactLink: trustedLink(p.contactLink) || null, portrait: asset(p.portrait, 'Portrait of ' + p.name.trim()),
+    ...(visit && { visit }),
     updatedAt: new Date(timestamp).toISOString(),
     works: works.filter((work) => work.availability === 'available').map((w) => ({
       id: w.id, title: w.title.trim(), story: w.story.trim(), medium: w.medium.trim(),
       ...artworkClassification(w),
+      viewAt: (w.viewAt ?? []).filter(place => visit?.[place]),
       year: w.year.trim() || null, edition: w.edition.trim() || null,
       dimensions: { height: Number(w.height), width: Number(w.width), depth: w.depth.trim() ? Number(w.depth) : null, unit: w.units },
       price: { amountMinor: cents(w.price), currency: w.currency },
@@ -215,9 +218,12 @@ export function createIntake(db, config) {
       if (!editable(app.status)) throw new IntakeError(409, 'This submission is under review. You can send a correction from its status page.');
       const previous = JSON.parse(app.draft);
       draft.profile.email ??= previous.profile.email ?? app.email ?? '';
-      // Older forms omit both arrays. Preserve each field unless explicitly cleared.
+      // Older forms omit visit choices, categories and tags. Preserve fields
+      // omitted by such clients while respecting explicit opt-outs.
+      if (previous.profile.visit) draft.profile.visit ??= previous.profile.visit;
       for (const work of draft.works) {
         const prior = previous.works.find(row => row.id === work.id);
+        if (prior?.viewAt) work.viewAt ??= prior.viewAt;
         if (prior?.categories) work.categories ??= prior.categories;
         if (prior?.tags) work.tags ??= prior.tags;
       }
@@ -242,7 +248,7 @@ export function createIntake(db, config) {
       if (!editable(app.status)) throw new IntakeError(409, 'This submission has been withdrawn.');
       blockedIfStale(app, revision);
       const draft = JSON.parse(app.draft);
-      checkComplete(draft);
+      checkComplete(draft, { visitGalleries: config.visitGalleries ?? [] });
       await checkAssets(db, id, draft);
       const now = Date.now();
       await db.prepare(`UPDATE applications SET status='submitted', revision=revision+1, updated_at=?, submitted_at=?,
@@ -327,7 +333,7 @@ export function createIntake(db, config) {
         if (app.status === 'changes_requested') throw new IntakeError(409, 'Wait for the artist to send the updated submission.');
         if (!clearance || !note) throw new IntakeError(422, 'Confirm clearance and record the evidence before publishing.');
         const draft=JSON.parse(app.draft);
-        checkComplete(draft, { publishing: true, policyVersion: app.policy_version });
+        checkComplete(draft, { publishing: true, policyVersion: app.policy_version, visitGalleries: config.visitGalleries ?? [] });
         if (!catalogMarket(draft.profile.city)) {
           throw new IntakeError(422, 'Choose a Taos or Santa Fe area location before publishing.');
         }

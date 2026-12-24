@@ -4,6 +4,7 @@ import { request } from './api.mjs';
 import { categoryNames } from '../shared/artwork-taxonomy.mjs';
 import { PhotoCard, PhotoPicker } from './PhotoField.jsx';
 import { useDraft } from './useDraft.mjs';
+import { changeVisits, VisitFields, VisitSummary, WorkVisits, WorkVisitSummary } from './ArtistVisits.jsx';
 import { ArtworkClassification } from './ArtworkClassification.jsx';
 import { campaign, route, Check, ErrorBox, Field, Panel, Select, statuses, TextArea } from './ui.jsx';
 
@@ -47,7 +48,7 @@ function Profile({ profile, applicationId, change, issues, onBusy, busy }) {
         ['region', 'State or region', { maxLength: 100, autoComplete: 'address-level1', required: true }],
       ]} />
       <Field {...get('email')} label="Email address" type="email" autoComplete="email" maxLength={254} required />
-      <p className="field-hint">We use your email and phone to contact you about your feature. We keep those details private. You can provide a separate link for public inquiries.</p>
+      <p className="field-hint">We keep your email and phone private. You can add a separate public inquiry link or appointment contact below.</p>
       <details className="details-block">
         <summary>Optional profile details</summary>
         <div className="stack">
@@ -56,8 +57,8 @@ function Profile({ profile, applicationId, change, issues, onBusy, busy }) {
             ['website', 'Artist website (optional)', { type: 'url', autoComplete: 'url', maxLength: 350, placeholder: 'https://' }],
             ['contactLink', 'Public inquiry link (optional)', { type: 'url', maxLength: 350, placeholder: 'https://' }],
           ]} />
-          <TextArea {...get('studio')} label="Studio visit notes (optional)" maxLength={500} rows={2}
-            hint="Share hours or appointment information. These notes stay private while we review." />
+          <TextArea {...get('studio')} label="Private studio notes for the curator (optional)" maxLength={500} rows={2}
+            hint="These notes stay private. Use the visit options below for information you want to publish." />
         </div>
       </details>
     </div>
@@ -76,7 +77,7 @@ function Profile({ profile, applicationId, change, issues, onBusy, busy }) {
   </div>;
 }
 
-function WorkCard({ work, works, applicationId, index, count, active, toggle, edit, remove, move, issues, onBusy, busy }) {
+function WorkCard({ profile, work, works, applicationId, index, count, active, toggle, edit, remove, move, issues, onBusy, busy }) {
   const prefix = 'work.' + work.id + '.';
   const get = (key) => ({
     id: prefix + key, value: work[key], error: issues[prefix + key],
@@ -119,6 +120,7 @@ function WorkCard({ work, works, applicationId, index, count, active, toggle, ed
             ['galleryName', 'Representing gallery', { maxLength: 150, required: true }],
             ['galleryContact', 'Gallery contact for review (optional)', { maxLength: 350 }],
           ]} />}
+          <WorkVisits profile={profile} work={work} edit={edit} error={issues[prefix + 'viewAt']} />
           <details className="details-block">
             <summary>Edition, delivery and restrictions</summary>
             <div className="stack">
@@ -186,6 +188,7 @@ function ReviewSummary({ draft, issues, change, navigate }) {
         <h3>Artist profile</h3>
         <p><strong>{draft.profile.name}</strong><br />{draft.profile.city}, {draft.profile.region}</p>
         <p className="field-hint">Private contact: {draft.profile.email} · {draft.profile.phone}</p>
+        <VisitSummary profile={draft.profile} />
         <button className="button secondary" type="button" onClick={() => navigate('profile')}>Edit artist profile</button>
       </div>
       <div className="review-block">
@@ -194,6 +197,7 @@ function ReviewSummary({ draft, issues, change, navigate }) {
           {work.images[0] && <img src={'/api/application/assets/' + work.images[0].id} alt="" width="60" height="60" />}
           <div>{work.title || 'Untitled work'} · ${work.price} USD
             <span className="field-hint">{work.medium} · {work.seller === 'gallery' ? work.galleryName : 'Sold by you'}</span>
+            {draft.profile.visit?.consent && <WorkVisitSummary work={work} />}
             {categoryNames(work) && <span className="field-hint">Categories · {categoryNames(work)}</span>}
             {!!work.tags?.length && <span className="field-hint">Tags · {work.tags.join(', ')}</span>}
           </div>
@@ -357,6 +361,8 @@ function EditApplication({ application, onSubmitted }) {
         <fieldset className="main-fields" disabled={busy}>
           {draft.step === 'profile' && <Profile profile={draft.profile} applicationId={application.id}
             change={changeProfile} issues={issues} onBusy={onBusy} busy={uploads > 0} />}
+          {draft.step === 'profile' && <VisitFields visit={draft.profile.visit} issues={issues}
+            change={visit => update(data => changeVisits(data, visit))} />}
           {draft.step === 'works' && <div className="stack">
             <div className="artist-columns">
               <div>
@@ -366,7 +372,7 @@ function EditApplication({ application, onSubmitted }) {
               {!draft.works.length && <p className="field-hint">For each piece, have a photo and photographer credit ready, along with the medium, dimensions and retail price. You can save your progress and return later.</p>}
             </div>
             {draft.works.map((work, index) =>
-              <WorkCard key={work.id} work={work} works={draft.works} applicationId={application.id} index={index} count={draft.works.length} active={openWork === work.id}
+              <WorkCard key={work.id} profile={draft.profile} work={work} works={draft.works} applicationId={application.id} index={index} count={draft.works.length} active={openWork === work.id}
                 toggle={() => setOpenWork(openWork === work.id ? null : work.id)}
                 edit={(key, value) => changeWork(work.id, key, value)} onBusy={onBusy} busy={uploads > 0}
                 issues={issues} remove={() => changeWorkList((works) => works.filter((item) => item.id !== work.id))}

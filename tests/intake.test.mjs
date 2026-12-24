@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { emptyWork, POLICY_VERSION } from '../shared/intake.mjs';
+import { checkDraft, emptyDraft, emptyWork, POLICY_VERSION, publicVisit } from '../shared/intake.mjs';
 import { categoryLabels, starterTags, MAX_TAGS } from '../shared/artwork-taxonomy.mjs';
 import { createApp } from '../server/app.mjs';
 import { createPublicationFeed } from '../server/publications.mjs';
@@ -192,6 +192,125 @@ test('decode an exact-size photo and reject undersize, unsupported and damaged p
   await assert.rejects(prepareImage((await createJpeg(1080)).subarray(0, 24)), { status: 422 });
 });
 
+test('public visit details require explicit choices and omit inactive fields', () => {
+  const draft = emptyDraft();
+  const { profile } = draft;
+  const v = profile.visit;
+  const piece = emptyWork(randomUUID());
+  draft.works.push(piece);
+  profile.studio = 'Private notes';
+  profile.phone = '505 555 0134';
+  profile.email = 'private@example.test';
+  assert.equal(publicVisit(profile), undefined);
+  piece.viewAt = ['studio'];
+  assert.ok(checkDraft(draft)['work.' + piece.id + '.viewAt']);
+  Object.assign(v, { regular: true, appointment: true, gallery: 'unlisted' });
+  const missing = checkDraft(draft);
+  for (const field of ['address', 'hours', 'email', 'name', 'galleryAddress', 'consent']) {
+    assert.ok(missing['profile.visit.' + field], field);
+  }
+  assert.equal(publicVisit(profile), undefined);
+  Object.assign(v, { address: ' 1 Example Street ', hours: 'Saturdays', name: 'Example Gallery',
+    galleryAddress: '2 Example Street', phone: 'invalid', email: 'invalid', consent: true });
+  assert.ok(checkDraft(draft)['profile.visit.email']);
+  assert.ok(checkDraft(draft)['profile.visit.phone']);
+  Object.assign(v, { email: '', phone: '505 555 0177' });
+  assert.deepEqual(Object.keys(checkDraft(draft)).filter(key => key.startsWith('profile.visit.')), []);
+  assert.deepEqual(publicVisit(profile), {
+    studio: { address: '1 Example Street', hours: 'Saturdays', phone: v.phone },
+    gallery: { name: v.name, address: v.galleryAddress },
+  });
+  Object.assign(v, { appointment: false, galleryHours: 'Weekdays', exclusive: true });
+  assert.deepEqual(publicVisit(profile), {
+    studio: { address: '1 Example Street', hours: 'Saturdays' },
+    gallery: { name: v.name, address: v.galleryAddress, hours: 'Weekdays', exclusive: true },
+  });
+  Object.assign(v, { regular: false, gallery: '' });
+  assert.equal(publicVisit(profile), undefined);
+});
+
+test('only an approved revision publishes chosen places, public appointment contacts and work opt-ins', async t => {
+  const app = await setup(t, undefined, { MAIL_DISABLED: '1' });
+  const artist = app.client(), reviewer = app.client(), guest = app.client();
+  const gallery = { href: '/taos/galleries/example', name: 'Example Gallery', address: '1 Example Street', hours: 'Friday' };
+  assert.deepEqual((await guest('/visit-galleries')).content, { galleries: [] });
+  app.config.visitGalleries = [{ ...gallery, internal: 'private' }];
+  assert.deepEqual((await guest('/visit-galleries')).content, { galleries: [gallery] });
+  const { id, draft, revision } = (await artist('/application', 'POST', {})).content;
+  const headers = artistHeader({ id });
+  const jpeg = await createJpeg(1080);
+  const upload = async role => {
+    const result = await artist('/application/assets?role=' + role, 'POST', jpeg, { ...headers, 'Idempotency-Key': randomUUID() });
+    assert.equal(result.status, 201);
+    return { id: result.content.id, credit: 'Test credit', alt: 'Test image' };
+  };
+  Object.assign(draft.profile, { email: 'private@example.test', name: 'Sample Artist', phone: '505 555 0134',
+    city: 'Taos', bio: 'Fictional profile.', portrait: await upload('portrait'), studio: 'Private studio notes' });
+  Object.assign(draft.profile.visit, { appointment: true, address: 'Private address', hours: 'Private hours',
+    email: 'visits@example.test', gallery: 'listed', href: '/taos/galleries/missing', exclusive: true,
+    name: 'Private gallery', galleryAddress: 'Private gallery address', galleryHours: 'Private gallery hours' });
+  draft.permissions = { review: true, publicUse: true, limitations: '' };
+  for (const viewAt of [['studio'], ['gallery', 'studio'], []]) {
+    draft.works.push({ ...sampleWork(draft.works.length, await upload('work')), commissionAckVersion: POLICY_VERSION, viewAt });
+  }
+  let version = revision;
+  const save = () => artist('/application', 'PUT', { draft, revision: version }, headers);
+  const submit = () => artist('/application/submit', 'POST', { revision: version }, headers);
+  for (const invalid of [['home'], ['gallery', 'gallery']]) {
+    draft.works[2].viewAt = invalid;
+    assert.equal((await save()).status, 400);
+  }
+  draft.works[2].viewAt = [];
+  version = (await save()).content.revision;
+  const invalid = await submit();
+  assert.equal(invalid.status, 422);
+  assert.ok(invalid.content.fields['profile.visit.href']);
+  assert.ok(invalid.content.fields['profile.visit.consent']);
+  Object.assign(draft.profile.visit, { consent: true, href: gallery.href });
+  version = (await save()).content.revision;
+  const submitted = await submit();
+  assert.equal(submitted.status, 200);
+  const feed = async () => (await guest('/catalog')).content.artists;
+  assert.deepEqual(await feed(), []);
+  assert.equal((await reviewer('/review/login', 'POST', { password: app.config.reviewerPassword })).status, 200);
+  const publish = (revision = submitted.content.revision) => reviewer('/review/applications/' + id, 'POST',
+    { revision, action: 'publish', clearance: true, note: 'Fictional clearance.' });
+  app.config.visitGalleries = [];
+  assert.equal((await publish()).status, 422);
+  assert.deepEqual(await feed(), []);
+  app.config.visitGalleries = [gallery];
+  const first = await publish();
+  assert.equal(first.status, 200);
+  const [approved] = await feed();
+  assert.deepEqual(approved.visit, { studio: { email: 'visits@example.test' }, gallery: { href: gallery.href, exclusive: true } });
+  assert.deepEqual(approved.works.map(work => work.viewAt), draft.works.map(work => work.viewAt));
+  assert.doesNotMatch(JSON.stringify(approved), /private|555 0134/i);
+
+  // A legacy editor that omits new fields must not silently remove them.
+  const revisionStart = await artist('/application/revise', 'POST', { revision: first.content.revision }, headers);
+  version = revisionStart.content.revision;
+  delete draft.profile.visit;
+  for (const work of draft.works) delete work.viewAt;
+  draft.profile.bio = 'An updated biography.';
+  version = (await save()).content.revision;
+  const restored = (await artist('/application')).content.draft;
+  assert.deepEqual(publicVisit(restored.profile), approved.visit);
+  assert.deepEqual(restored.works.map(work => work.viewAt), approved.works.map(work => work.viewAt));
+
+  // An explicit opt-out removes visits only from the next approved snapshot.
+  draft.profile.visit = emptyDraft().profile.visit;
+  for (const work of draft.works) work.viewAt = [];
+  version = (await save()).content.revision;
+  const revised = await submit();
+  assert.equal(revised.status, 200);
+  assert.deepEqual(await feed(), [approved]);
+  assert.equal((await publish(revised.content.revision)).status, 200);
+  const [updated] = await feed();
+  assert.ok(!('visit' in updated));
+  assert.ok(updated.works.every(work => work.viewAt.length === 0));
+  assert.doesNotMatch(JSON.stringify(updated), /visits@example\.test/);
+});
+
 test('legacy submissions retain their original terms through publication but require new acknowledgements on revision', async (t) => {
   const app = await setup(t, undefined, { MAIL_DISABLED: '1' });
   const artist = app.client();
@@ -216,6 +335,8 @@ test('legacy submissions retain their original terms through publication but req
   }
   draft.permissions = { review: true, publicUse: true, commission: true, limitations: '' };
   // Seed a submission saved before per-work acknowledgements existed.
+  delete draft.profile.visit;
+  for (const work of draft.works) delete work.viewAt;
   app.db.prepare(`UPDATE applications SET status='submitted',policy_version=?,draft=?,
     submitted_at=created_at,first_submitted_at=created_at WHERE id=?`)
     .run(legacyPolicy, JSON.stringify(draft), record.id);
@@ -228,6 +349,8 @@ test('legacy submissions retain their original terms through publication but req
   assert.ok(!('credit' in first.content.draft.profile.portrait));
   const snapshot = JSON.parse(app.db.prepare('SELECT data FROM publications WHERE app_id=?').get(record.id).data);
   assert.ok(!('credit' in snapshot.portrait));
+  assert.ok(!('visit' in snapshot));
+  assert.ok(snapshot.works.every(work => work.viewAt.length === 0));
   assert.equal(snapshot.portrait.alt, 'Test image');
   snapshot.portrait.credit = 'Former portrait credit';
   snapshot.works[1].images[0].credit = 'AI-generated artwork · test';

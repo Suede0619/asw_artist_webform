@@ -1,3 +1,4 @@
+import { VisitSummary, WorkVisitSummary } from './ArtistVisits.jsx';
 import { PatronDesk } from './PatronDesk.jsx';
 import { EditorialDesk } from './EditorialDesk.jsx';
 import React, { useEffect, useState } from 'react';
@@ -82,9 +83,10 @@ function ApplicationReview({ item, close, change }) {
         <dt>Location</dt><dd>{[profile.city, profile.region].filter(Boolean).join(', ') || '—'}</dd>
         <dt>Public website</dt><dd>{profile.website || '—'}</dd>
         <dt>Public inquiry link</dt><dd>{profile.contactLink || '—'}</dd>
-        <dt>Studio notes</dt><dd>{profile.studio || '—'}</dd>
+        <dt>Private studio notes</dt><dd>{profile.studio || '—'}</dd>
         <dt>Submitted</dt><dd>{dateText(item.submittedAt)}</dd>
       </dl>
+      <VisitSummary profile={profile} />
       <p className="narrative">{profile.bio}</p>
       {profile.portrait && <PrivatePhotos images={[profile.portrait]} portrait />}
     </div>
@@ -108,6 +110,9 @@ function ApplicationReview({ item, close, change }) {
       <dl className="summary-list">
         <dt>Status</dt><dd>{work.availability || 'Unconfirmed'}</dd>
         <dt>Seller</dt><dd>{work.seller === 'gallery' ? [work.galleryName, work.galleryContact].filter(Boolean).join(' · ') : work.seller || 'Unconfirmed'}</dd>
+        {profile.visit?.consent && work.availability === 'available' && <>
+          <dt>Viewing locations</dt><dd><WorkVisitSummary work={work} /></dd>
+        </>}
         <dt>Categories</dt><dd>{categoryNames(work) || '—'}</dd>
         <dt>Tags</dt><dd>{work.tags?.join(', ') || '—'}</dd>
         <dt>Year or edition</dt><dd>{[work.year, work.edition].filter(Boolean).join(' · ') || '—'}</dd>

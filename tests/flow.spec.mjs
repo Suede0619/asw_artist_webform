@@ -227,7 +227,13 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
     await submit.click();
     await expect(resumed.getByText('The artist’s permission is required to publish the profile and artwork.')).toBeVisible();
     await resumed.getByLabel(/I give ArtSouthwest permission/).check();
-    await submit.click();
+    // Other test portfolios may have sent alerts to the same local curator mailbox.
+    const [submission] = await Promise.all([
+      resumed.waitForRequest('**/api/application/submit'),
+      submit.click(),
+    ]);
+    const applicationId = await submission.headerValue('x-application-id');
+    expect(applicationId).toBeTruthy();
     await expect(resumed.getByRole('heading', { level: 1 })).toHaveText('We received your work');
     await expect(resumed.getByText(/will review it and decide which artists and works to feature/)).toBeVisible();
     const summary = resumed.locator('.summary-list').first();
@@ -248,7 +254,8 @@ test('iPhone-sized flow resumes across browser contexts, validates uploads, and 
       for (const file of (await readdir(linkDirectory)).filter((name) => name.endsWith('.json'))) {
         const message = JSON.parse(await readFile(join(linkDirectory, file)));
         if (message.to === 'curator@example.test') {
-          reviewUrl = message.text.match(/http:\/\/127\.0\.0\.1:4187\/review\?application=[\w-]+/)?.[0];
+          const url = message.text.match(/http:\/\/127\.0\.0\.1:4187\/review\?application=[\w-]+/)?.[0];
+          if (url && new URL(url).searchParams.get('application') === applicationId) reviewUrl = url;
         }
       }
       return Boolean(reviewUrl);

@@ -39,7 +39,7 @@ function atOrigin(url, overrides = {}) {
   const origin = new URL(url);
   if (origin.origin !== url || !['http:', 'https:'].includes(origin.protocol)) throw new Error('Configure an exact origin.');
   return { ...config, publicUrl: origin.origin, artistPublicUrl: artistUrl, curatorPublicUrl: curatorUrl,
-    secureCookie: origin.protocol === 'https:', ...overrides };
+    visitGalleries: renderer?.visitGalleries ?? [], secureCookie: origin.protocol === 'https:', ...overrides };
 }
 
 let publications;
@@ -58,9 +58,9 @@ publications = createPublicationFeed(catalog.db,{sandbox:Boolean(config.artStrip
 const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|favicon\.(?:ico|svg)|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
-const artistApi = /^\/api\/(?:health|visit|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|tags|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
+const artistApi = /^\/api\/(?:health|visit|visit-galleries|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|tags|link|saved-link|report|assets(?:\/[^/]+)?))?)\/?$/;
 const catalogApi = /^\/api\/(?:health|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|routes|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
-const reviewApi = /^\/api\/review(?:\/.*)?$/;
+const reviewApi = /^\/api\/(?:review(?:\/.*)?|visit-galleries\/?)$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
 const hostOf = (url) => new URL(url).host;
 
