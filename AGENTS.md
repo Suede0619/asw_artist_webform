@@ -1,5 +1,7 @@
 # ArtSouthwest artist intake
 
+Separate current synced records, opt-in activity, artist sale reports and sandbox settlements in analytics. Require reviewer authentication for owner totals and match the artist session and application for every artist read. Exclude personal fields, raw identifiers and free text. Keep a 90-day Mountain Time window and show visitor locations only for at least five browsers. Check artist isolation, unknown amounts, retention and narrow screens with fictional data.
+
 Cap every H1 at 2.5rem (40px at the default root size), including the invitation, artist forms and curator desk. Keep smaller responsive sizes and respect browser text settings.
 
 Keep the saved route schema compatible with the catalog’s Add to route menu. Accept manual stop references on trips and optional `extraStops` on Spark routes. Preserve scheduled visits, resolve current public destinations from the catalog and exclude private starting points. Test signed-in write and reload before updating the catalog pin.

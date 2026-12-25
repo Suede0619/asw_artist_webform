@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { normalizeTag, MAX_TAG_LENGTH } from '../shared/artwork-taxonomy.mjs';
 import { suggestTags } from './artwork-taxonomy.mjs';
 import { callbackSchema, campaignId, cleanEmail, MAX_BYTES, reportSchema, reviewerActionSchema, revisionSchema, saveSchema } from '../shared/intake.mjs';
+import { installAnalytics } from './analytics.mjs';
 import { createStore } from './store.mjs';
 import { recordUpload } from './photo-credits.mjs';
 import { publicArtist } from './publications.mjs';
@@ -428,6 +429,7 @@ export function createApp(config, { sendMail, serveUi = true, getPublications, o
     await imageResponse(res, id);
   });
   const editorial = config.editorial ? createEditorial({ db,config,media,imageResponse,cacheCalendar }) : null;
+  installAnalytics({ api, db, config, reviewer, writableArtist, requireRate, editorial, getPublications });
   const editorialRoutes = editorial && installEditorial({ app,api,editorial,config,reviewer,requireRate,publicHeaders,getPublications,onEditorialChange });
   if (config.mobileVisit && config.catalogDir) {
     installVisit({ api, app, db, config, media, requireRate, onInventoryChange:updatePublications, auth: visitorAuth });

@@ -10,7 +10,7 @@ test('review toolbar keeps one current section and supports pointer and keyboard
   const button = name => bar.getByRole('button', { name, exact: true });
   const current = bar.locator('[aria-current="page"]');
   await expect(current).toHaveText('Submissions');
-  await expect(bar.getByRole('button')).toHaveCount(6);
+  await expect(bar.getByRole('button')).toHaveCount(7);
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await bar.getByRole('button').evaluateAll(items => items.every(el => {

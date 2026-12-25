@@ -1,3 +1,4 @@
+import { startExpiry } from '../server/analytics.mjs';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -53,6 +54,7 @@ function atOrigin(url, overrides = {}) {
   const origin = new URL(url);
   if (origin.origin !== url || !['http:', 'https:'].includes(origin.protocol)) throw new Error('Configure an exact origin.');
   return { ...config, publicUrl: origin.origin, artistPublicUrl: artistUrl, curatorPublicUrl: curatorUrl,
+    analyticsVenues: renderer?.analyticsVenues ?? [],
     visitGalleries: renderer?.visitGalleries ?? [], secureCookie: origin.protocol === 'https:', ...overrides };
 }
 
@@ -73,8 +75,8 @@ publications = createPublicationFeed(catalog.db,{sandbox:Boolean(config.artStrip
 const sites = new Map();
 const artistAssets = /^\/(?:assets\/[^/]+|favicon\.(?:ico|svg)|adobe-door\.jpg|ArtSouthwest-wordmark\.png|ArtSouthwest\.svg|fonts\/[^/]+)$/;
 const artistPages = new Set(['/', '/apply', '/start', '/resume', '/callback', '/privacy']);
-const artistApi = /^\/api\/(?:health|visit|visit-galleries|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:submit|revise|tags|link|saved-link|seller|report|assets(?:\/[^/]+)?))?)\/?$/;
-const catalogApi = /^\/api\/(?:health|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|routes|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
+const artistApi = /^\/api\/(?:health|visit|visit-galleries|start|callbacks|session\/(?:redeem|logout)|application(?:\/(?:analytics|submit|revise|tags|link|saved-link|seller|report|assets(?:\/[^/]+)?))?)\/?$/;
+const catalogApi = /^\/api\/(?:health|analytics\/events|catalog(?:\/(?:media\/[^/]+|purchase-inquiry))?|routes|itinerary|visit-app(?:\/.*)?|editorial(?:\/.*)?)\/?$/;
 const reviewApi = /^\/api\/(?:review(?:\/.*)?|visit-galleries\/?)$/;
 const legacyArtistPages = new Set(['/apply', '/start', '/resume', '/callback', '/privacy']);
 const hostOf = (url) => new URL(url).host;
@@ -109,13 +111,16 @@ curatorSite.use(curator.app);
 addSite(curatorUrl, curatorSite);
 
 const catalogSite = express().disable('x-powered-by');
+const liveCatalog = ['https://artsouthwest.com','https://www.artsouthwest.com'].includes(catalogUrl);
+const analyticsSources = liveCatalog ? ' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com' : '';
+const scripts = liveCatalog ? ' https://www.googletagmanager.com' : '';
 catalogSite.use((req, res, next) => {
   res.set({
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex, nofollow',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: https://tile.openstreetmap.org; frame-src https://www.google.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    'Content-Security-Policy': `default-src 'self'; script-src 'self'${scripts}; connect-src 'self'${analyticsSources}; img-src 'self' blob: https://tile.openstreetmap.org${analyticsSources}; frame-src https://www.google.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
   });
   if (catalogUrl.startsWith('https:')) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -215,6 +220,9 @@ try {
     }
     await artist.intake.expireDelistings();
   }
+  if (!(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=14').get())) {
+    throw new Error('Run the analytics migration first.');
+  }
   if (!(await artist.db.prepare('SELECT version FROM asw_schema_migrations WHERE version=13').get())) {
     throw new Error('Run the photo credit migration first.');
   }
@@ -241,6 +249,7 @@ const server = createServer((req, res) => {
 });
 server.requestTimeout = 90_000;
 server.headersTimeout = 20_000;
+const expiryQueue = startExpiry(catalog.db);
 server.listen(config.port, host, () => {
   console.log('ArtSouthwest catalog, artist submissions, and the curator desk are ready on private port ' + config.port + '.');
   console.log('Storage: Neon Postgres and private Object Storage.');
@@ -282,6 +291,7 @@ const editorialQueue = config.editorial?.jobs ? setInterval(() => {
 editorialQueue?.unref();
 
 function stop() {
+  clearInterval(expiryQueue);
   if (delistingTimer) clearInterval(delistingTimer);
   if (queue) clearInterval(queue);
   if (calendarQueue) clearInterval(calendarQueue);
