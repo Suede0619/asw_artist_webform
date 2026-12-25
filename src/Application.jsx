@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { checkDraft, COMMISSION, POLICY_VERSION, emptyWork, MAX_WORKS, MAX_WORK_IMAGES, MIN_WORKS, SUBMISSION_RECEIPT } from '../shared/intake.mjs';
+import { Analytics } from './Analytics.jsx';
 import { request } from './api.mjs';
 import { categoryNames } from '../shared/artwork-taxonomy.mjs';
 import { PhotoCard, PhotoPicker } from './PhotoField.jsx';
@@ -24,6 +25,12 @@ export function Application() {
     <a className="button" href={route(manage ? '/resume' : '/apply')}>{manage ? 'Recover my submission' : 'Try again'}</a>
   </Panel>;
   if (!application) return <Panel title="Your submission"><p role="status">Loading…</p></Panel>;
+  if (manage && new URLSearchParams(window.location.search).get('section') === 'analytics') {
+    return <Panel narrow={false} title="My analytics">
+      <a className="quiet-link" href={route('/apply?manage=1')}>← Manage my submission</a>
+      <Analytics applicationId={application.id} />
+    </Panel>;
+  }
   if (manage || !editable(application.status)) return <SubmissionStatus application={application} update={setApplication} />;
   return <EditApplication key={application.id} application={application} onSubmitted={setApplication} />;
 }
@@ -482,6 +489,7 @@ function SubmissionStatus({ application, update }) {
   const receipt = application.draft.permissions.publicUse ? SUBMISSION_RECEIPT :
     'Thank you for sharing your work. We need your permission before we can publish it.';
   return <Panel narrow={false} title={title} intro={submitted ? receipt : undefined}>
+    <p><a className="button secondary" href={route('/apply?manage=1&section=analytics')}>My analytics</a></p>
     <div className="artist-columns">
       <div className="stack">
         <dl className="summary-list">

@@ -1,3 +1,4 @@
+import { startExpiry } from './analytics.mjs';
 import { createApp } from './app.mjs';
 import { loadConfig } from './config.mjs';
 
@@ -6,7 +7,7 @@ const config = loadConfig();
 const { app, db, outbox } = createApp(config);
 if (config.databaseUrl) {
   try {
-    const version = await db.prepare('SELECT version FROM asw_schema_migrations WHERE version=13').get();
+    const version = await db.prepare('SELECT version FROM asw_schema_migrations WHERE version=14').get();
     if (!version) throw new Error('The Postgres intake schema is missing.');
   } catch (error) {
     await db.close();
@@ -14,6 +15,7 @@ if (config.databaseUrl) {
     process.exit(1);
   }
 }
+const expiryQueue = startExpiry(db);
 const server = app.listen(config.port, config.host, () => {
   console.log('ArtSouthwest intake listening on ' + config.publicUrl);
   if (config.databaseUrl) console.log('Storage: Neon Postgres and private Object Storage.');
@@ -26,6 +28,7 @@ const interval = config.mailEnabled ? setInterval(() => {
 }, 2000) : null;
 interval?.unref();
 function stop() {
+  clearInterval(expiryQueue);
   clearInterval(interval);
   server.close(async () => {
     await outbox.drain()?.catch(() => null);

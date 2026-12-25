@@ -2,6 +2,7 @@ import { VisitSummary, WorkVisitSummary } from './ArtistVisits.jsx';
 import { PatronDesk } from './PatronDesk.jsx';
 import { EditorialDesk } from './EditorialDesk.jsx';
 import React, { useEffect, useRef, useState } from 'react';
+import { Analytics } from './Analytics.jsx';
 import { request } from './api.mjs';
 import { categoryNames } from '../shared/artwork-taxonomy.mjs';
 import { Check, dateText, ErrorBox, Field, Panel, statuses, TextArea } from './ui.jsx';
@@ -210,7 +211,7 @@ export function ReviewDesk() {
   const [error, setError] = useState(null);
   const [section,setSection] = useState(() => {
     const key=new URLSearchParams(location.search).get('section');
-    return !linkedApplication && ['mail','callbacks','editorial','patrons'].includes(key) ? key : 'submissions';
+    return !linkedApplication && ['mail','callbacks','editorial','patrons','analytics'].includes(key) ? key : 'submissions';
   });
   const [revision,setRevision] = useState(0);
   const [status,setStatus] = useState('');
@@ -313,7 +314,7 @@ export function ReviewDesk() {
   return <Panel title="Staff review" narrow={false}>
     <div className="desk-bar">
       <nav aria-label="Review desk sections">
-        {[['submissions', 'Submissions'], ['callbacks', 'Call requests'], ['mail', 'Email queue'],
+        {[['submissions', 'Submissions'], ['analytics', 'Analytics'], ['callbacks', 'Call requests'], ['mail', 'Email queue'],
           ...(dashboard.editorialEnabled ? [['editorial','Editorial']] : []),
           ...(dashboard.patronsEnabled ? [['patrons','Patrons']] : [])].map(([key, label]) =>
           <button type="button" className="button secondary" key={key} aria-current={section === key ? 'page' : undefined}
@@ -396,6 +397,7 @@ export function ReviewDesk() {
       {dashboard.callbacks.map((record) => <CallbackCard key={record.id} record={record} refresh={refresh} />)}
     </div>}
     {section === 'editorial' && dashboard.editorialEnabled && <EditorialDesk refreshKey={revision} />}
+    {section === 'analytics' && <Analytics refreshKey={revision} />}
     {section === 'patrons' && dashboard.patronsEnabled && <PatronDesk refreshKey={revision} />}
     {section === 'mail' && <div className="desk-list">
       <p>The queue retries temporary failures. Review failed messages before retrying.</p>
