@@ -1,5 +1,7 @@
 # ArtSouthwest artist intake
 
+Cap every H1 at 2.5rem (40px at the default root size), including the invitation, artist forms and curator desk. Keep smaller responsive sizes and respect browser text settings.
+
 Keep the saved route schema compatible with the catalog’s Add to route menu. Accept manual stop references on trips and optional `extraStops` on Spark routes. Preserve scheduled visits, resolve current public destinations from the catalog and exclude private starting points. Test signed-in write and reload before updating the catalog pin.
 
 Record a credit for every photo in the private database. Keep photographer, source, embedded and supplied credits distinct. Never guess a photographer or treat a credit as permission. Keep published bylines away from all images and previews. Keep creation details in internal records. Check the public catalog feed, alt text and credit directory for unwanted generation labels after importing or updating images. Use the text-only Photo Credits directory and separate review fields. If photo bylines return in a future design, use italic type at 9 px.
